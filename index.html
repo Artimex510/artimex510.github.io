@@ -11220,6 +11220,213 @@
             saveFortressState(Object.assign({}, fortressState, { stableMounts: list.filter(m => m && m.uid !== mountUid) }));
         };
 
+        // ============================================================================
+        // --- SPEDIZIONI DELLA SCUDERIA (IDLE QUESTS A TEMPO DALLA FORTEZZA)       ---
+        // ============================================================================
+        const STABLE_EXPEDITION_ROUTES = [
+            {
+                id: "exp_llanowar",
+                name: "🌲 Pattuglia di Llanowar",
+                minFortressLvl: 1,
+                durationMs: 30 * 60 * 1000,
+                durationLabel: "30 minuti",
+                preferType: "ground",
+                preferLabel: "🐾 Bonus Terrestri (+35% Oro & +1 🍖)",
+                rewardPreview: "35–55 🪙 • 1–2 ✨ Scaglie • 1–2 🍖 • 40% Ingrediente Cucina",
+                goldMin: 35, goldMax: 55, shardsMin: 1, shardsMax: 2, foodMin: 1, foodMax: 2, treasures: 0,
+                fishChance: 0.40, fishPool: ["dandan", "coiling_oracle", "mystic_remora"]
+            },
+            {
+                id: "exp_tolaria",
+                name: "💧 Sorvolo di Tolaria & Maree",
+                minFortressLvl: 1,
+                durationMs: 2 * 60 * 60 * 1000,
+                durationLabel: "2 ore",
+                preferType: "flying",
+                preferLabel: "✈️ Bonus Volanti (+35% Oro & +1 ✨ Scaglia)",
+                rewardPreview: "95–140 🪙 • 2–4 ✨ Scaglie • 2 🍖 • Ingrediente Raro garantito",
+                goldMin: 95, goldMax: 140, shardsMin: 2, shardsMax: 4, foodMin: 2, foodMax: 2, treasures: 0,
+                fishChance: 1.0, fishPool: ["mystic_remora", "gilded_goose"]
+            },
+            {
+                id: "exp_omenpaths",
+                name: "🌌 Incursione nei Sentieri dei Presagi",
+                minFortressLvl: 2,
+                durationMs: 6 * 60 * 60 * 1000,
+                durationLabel: "6 ore",
+                preferType: "apex",
+                preferLabel: "🐉 Bonus Draghi / Fenici / Dinosauri (+1 💎 extra)",
+                rewardPreview: "220–320 🪙 • 5–7 ✨ Scaglie • 1 💎 • 3 🍖 • Ingrediente Epico",
+                goldMin: 220, goldMax: 320, shardsMin: 5, shardsMax: 7, foodMin: 3, foodMax: 3, treasures: 1,
+                fishChance: 1.0, fishPool: ["gilded_goose", "shark_typhoon"]
+            }
+        ];
+
+        const [selectedExpRouteId, setSelectedExpRouteId] = useState("exp_llanowar");
+
+        // Aggiorna il countdown ogni secondo quando la Fortezza è aperta e ci sono spedizioni attive
+        useEffect(() => {
+            const exps = Array.isArray(fortressState.activeExpeditions) ? fortressState.activeExpeditions : [];
+            if (!showFortressModal || exps.length === 0) return;
+            const iv = setInterval(() => {
+                setFortressNow(Date.now());
+            }, 1000);
+            return () => clearInterval(iv);
+        }, [showFortressModal, fortressState.activeExpeditions]);
+
+        const isMountBonusForRoute = (mnt, routeObj) => {
+            if (!mnt || !routeObj) return false;
+            if (routeObj.preferType === "flying") return Boolean(mnt.flying);
+            if (routeObj.preferType === "ground") return !mnt.flying;
+            if (routeObj.preferType === "apex") {
+                const ct = String(mnt.creatureType || "").toLowerCase();
+                return ct.indexOf("drago") !== -1 || ct.indexOf("fenice") !== -1 || ct.indexOf("dinosauro") !== -1;
+            }
+            return false;
+        };
+
+        const launchStableExpedition = (mountUid, routeId) => {
+            if (!fortressState || fortressState.level < 1) {
+                return alert("Costruisci prima la Fortezza Livello 1 per inviare Spedizioni!");
+            }
+            const route = STABLE_EXPEDITION_ROUTES.find(r => r.id === routeId) || STABLE_EXPEDITION_ROUTES[0];
+            if (fortressState.level < route.minFortressLvl) {
+                return alert("Questa spedizione richiede la Fortezza almeno al Livello " + route.minFortressLvl + "!");
+            }
+            const curExps = Array.isArray(fortressState.activeExpeditions) ? fortressState.activeExpeditions.slice() : [];
+            const maxSlots = Math.max(1, fortressState.level || 1);
+            if (curExps.length >= maxSlots) {
+                return alert("Hai già raggiunto il massimo di " + maxSlots + " spedizioni simultanee (amplia la Fortezza per più slot)!");
+            }
+
+            const curStable = Array.isArray(fortressState.stableMounts) ? fortressState.stableMounts.slice() : [];
+            const idx = curStable.findIndex(m => m && m.uid === mountUid);
+            if (idx === -1) return alert("Cavalcatura non trovata nella Scuderia!");
+
+            const chosenMount = curStable[idx];
+            curStable.splice(idx, 1);
+
+            const now = Date.now();
+            const newExp = {
+                id: "exp_" + now + "_" + Math.floor(Math.random() * 9999),
+                routeId: route.id,
+                routeName: route.name,
+                mount: chosenMount,
+                startTime: now,
+                endTime: now + route.durationMs,
+                hasSpecBonus: isMountBonusForRoute(chosenMount, route)
+            };
+            curExps.push(newExp);
+            saveFortressState(Object.assign({}, fortressState, {
+                stableMounts: curStable,
+                activeExpeditions: curExps
+            }));
+            setFortressNow(now);
+            if (typeof playTriadSfx === "function") playTriadSfx("place");
+            setEventBanner(
+                `🗺️🐎 SPEDIZIONE PARTITA! **${chosenMount.name}** è partito per **${route.name}** (${route.durationLabel})${newExp.hasSpecBonus ? " con **BONUS SPECIE ATTIVO**!" : "!"}`
+            );
+        };
+
+        const speedUpStableExpedition = (expId, instantMaster) => {
+            const curExps = Array.isArray(fortressState.activeExpeditions) ? fortressState.activeExpeditions.slice() : [];
+            const idx = curExps.findIndex(e => e && e.id === expId);
+            if (idx === -1) return;
+
+            if (!instantMaster) {
+                if (!spendPartyResourcesForFortress(0, 1)) {
+                    return alert("Serve almeno 1 Pedina Tesoro (💎) nella Compagnia per accelerare la spedizione di 2 ore!");
+                }
+            }
+
+            const updatedExp = Object.assign({}, curExps[idx], {
+                endTime: instantMaster ? (Date.now() - 1000) : (curExps[idx].endTime - (2 * 60 * 60 * 1000))
+            });
+            curExps[idx] = updatedExp;
+            saveFortressState(Object.assign({}, fortressState, { activeExpeditions: curExps }));
+            setFortressNow(Date.now());
+            setEventBanner(instantMaster ? "👑 [Master] Spedizione completata istantaneamente!" : "⚡💎 Spedizione accelerata di **-2 ore**!");
+        };
+
+        const claimStableExpedition = (expId) => {
+            if (!character) return;
+            const curExps = Array.isArray(fortressState.activeExpeditions) ? fortressState.activeExpeditions.slice() : [];
+            const idx = curExps.findIndex(e => e && e.id === expId);
+            if (idx === -1) return;
+
+            const exp = curExps[idx];
+            if (Date.now() < exp.endTime) {
+                return alert("La spedizione è ancora in corso! Tornerà tra " + formatFortressCountdown(exp.endTime - Date.now()) + ".");
+            }
+
+            const route = STABLE_EXPEDITION_ROUTES.find(r => r.id === exp.routeId) || STABLE_EXPEDITION_ROUTES[0];
+            const randRange = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+            let goldGain = randRange(route.goldMin, route.goldMax);
+            let shardGain = randRange(route.shardsMin, route.shardsMax);
+            let foodGain = randRange(route.foodMin, route.foodMax);
+            let treasGain = route.treasures || 0;
+
+            if (exp.hasSpecBonus) {
+                if (route.preferType === "ground") {
+                    goldGain = Math.round(goldGain * 1.35);
+                    foodGain += 1;
+                } else if (route.preferType === "flying") {
+                    goldGain = Math.round(goldGain * 1.35);
+                    shardGain += 1;
+                } else if (route.preferType === "apex") {
+                    treasGain += 1;
+                }
+            }
+
+            // Rientro sicuro della cavalcatura in Scuderia
+            curExps.splice(idx, 1);
+            const nextStable = Array.isArray(fortressState.stableMounts) ? fortressState.stableMounts.slice() : [];
+            if (exp.mount) nextStable.push(exp.mount);
+
+            saveFortressState(Object.assign({}, fortressState, {
+                stableMounts: nextStable,
+                activeExpeditions: curExps
+            }));
+
+            // Accredita Oro, Scaglie Arcane, Cibo e Tesori all'eroe attivo
+            const updatedChar = Object.assign({}, character, {
+                gold: (character.gold || 0) + goldGain,
+                arcaneShards: (character.arcaneShards || 0) + shardGain,
+                food: (character.food || 0) + foodGain,
+                treasures: (character.treasures || 0) + treasGain
+            });
+            saveCharState(updatedChar);
+
+            // Eventuale ingrediente raro per la Gara di Cucina nella Bisaccia
+            let fishNote = "";
+            if (Math.random() < (route.fishChance || 0) && Array.isArray(route.fishPool) && route.fishPool.length > 0) {
+                const pickedId = route.fishPool[Math.floor(Math.random() * route.fishPool.length)];
+                const fDef = (typeof FISHING_CATCHES_DB !== "undefined")
+                    ? FISHING_CATCHES_DB.find(f => f && f.id === pickedId)
+                    : null;
+                if (fDef && typeof saveFishBagState === "function") {
+                    const entry = {
+                        uid: "fish_exp_" + Date.now(),
+                        id: fDef.id,
+                        name: fDef.name,
+                        cookBonus: (fDef.cookBonus || 2) + (exp.hasSpecBonus ? 1 : 0),
+                        flavor: fDef.flavor || "U",
+                        rarity: fDef.rarity || "Raro"
+                    };
+                    saveFishBagState((fishBag || []).concat([entry]).slice(-8));
+                    fishNote = ` + 🧺 **${fDef.name}** nella Bisaccia Cucina!`;
+                }
+            }
+
+            if (typeof playTriadSfx === "function") playTriadSfx("win");
+            setEventBanner(
+                `🎁🐎 SPEDIZIONE COMPLETATA! **${exp.mount ? exp.mount.name : "La cavalcatura"}** torna da **${route.name}** con: **+${goldGain} 🪙**, **+${shardGain} ✨ Scaglie Arcane**, **+${foodGain} 🍖**` +
+                (treasGain > 0 ? `, **+${treasGain} 💎**` : "") +
+                fishNote
+            );
+        };
+
         // --- GARA DI CUCINA DEL BIVACCO (STILE SUIKODEN II / MASTERCHEF PLANARE) ---
         const [showCookingModal, setShowCookingModal] = useState(false);
         const [cookState, setCookState] = useState(null);
@@ -13313,10 +13520,17 @@
         };
 
         // Lancia un Incanta Creatura (Solo Classi Incantatore: Mago, Necromante, Chierico, Sciamano, Artefice)
+        // Solo Mago, Sciamano, Necromante e Chierico possono lanciare Incanta Creatura (su qualsiasi compagno!)
+        const isAuraCaster = (h) => {
+            if (!h) return false;
+            const allowed = ["mago", "sciamano", "necromante", "chierico"];
+            return allowed.indexOf(h.classId) !== -1 || allowed.indexOf(h.secondaryClassId) !== -1;
+        };
+
         const castAuraOnHero = (auraId, targetHeroId) => {
             if (!character || character.status !== "alive" || character.currentHP <= 0) return;
-            if (!isHeroCaster(character)) {
-                return alert("⛔ Solo le classi con magia (Mago, Necromante, Chierico, Sciamano o Artefice) possono lanciare Incanta Creatura (Aure)!");
+            if (!isAuraCaster(character)) {
+                return alert("⛔ Solo Mago, Sciamano, Necromante e Chierico possono lanciare Incanta Creatura (Aure)!");
             }
             const auraObj = RPG_AURAS_DB[auraId];
             if (!auraObj) return;
@@ -13331,9 +13545,9 @@
                 return alert(`Mana insufficiente! Servono ${auraObj.costAmount} Mana ${payCol} (ne hai ${curMana}).`);
             }
 
-            const tId = targetHeroId || character.id;
             const currentPartyList = party.length > 0 ? party : [character];
-            const targetHero = currentPartyList.find(h => h.id === tId);
+            const aliveCandidates = currentPartyList.filter(h => h && h.status !== "dead");
+            const targetHero = aliveCandidates.find(h => h.id === targetHeroId) || character;
             if (!targetHero || targetHero.status === "dead") {
                 return alert("Seleziona un compagno vivo da incantare!");
             }
@@ -13345,7 +13559,7 @@
                     pool[payCol] = Math.max(0, (pool[payCol] || 0) - auraObj.costAmount);
                     nextH.manaPool = pool;
                 }
-                if (nextH.id === tId) {
+                if (nextH.id === targetHero.id) {
                     nextH.activeAura = { id: auraObj.id, name: auraObj.name, duration: auraObj.duration };
                 }
                 return nextH;
@@ -18115,7 +18329,7 @@
                                     </div>
 
                                     {/* TAB DI NAVIGAZIONE */}
-                                    <div className="grid grid-cols-3 gap-1.5">
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                                         <button
                                             onClick={() => setFortressTab("overview")}
                                             className={`py-2 rounded-xl text-xs font-black border transition-all ${fortressTab === "overview" ? "bg-amber-500 text-black border-white shadow" : "bg-gray-900 text-amber-200 border-amber-800/70"}`}
@@ -18127,6 +18341,15 @@
                                             className={`py-2 rounded-xl text-xs font-black border transition-all ${fortressTab === "stable" ? "bg-amber-500 text-black border-white shadow" : "bg-gray-900 text-amber-200 border-amber-800/70"}`}
                                         >
                                             🐎 Scuderia ({stableList.length}/{curDef.stableCap})
+                                        </button>
+                                        <button
+                                            onClick={() => setFortressTab("expeditions")}
+                                            className={`py-2 rounded-xl text-xs font-black border transition-all relative ${fortressTab === "expeditions" ? "bg-amber-500 text-black border-white shadow" : "bg-gray-900 text-amber-200 border-amber-800/70"}`}
+                                        >
+                                            🗺️ Spedizioni ({(fortressState.activeExpeditions || []).length}/{Math.max(1, fortressState.level || 1)})
+                                            {(fortressState.activeExpeditions || []).some(ex => ex && fortressNow >= ex.endTime) && (
+                                                <span className="ml-1 inline-block bg-emerald-400 text-black text-[9px] font-black px-1.5 rounded-full animate-pulse">🎁</span>
+                                            )}
                                         </button>
                                         <button
                                             onClick={() => setFortressTab("banner")}
@@ -18407,6 +18630,199 @@
                                             )}
                                         </div>
                                     )}
+
+                                    {/* ===================================================== */}
+                                    {/* SCHEDA 2B: SPEDIZIONI DELLA SCUDERIA (IDLE QUESTS)    */}
+                                    {/* ===================================================== */}
+                                    {fortressTab === "expeditions" && (() => {
+                                        const activeExpList = Array.isArray(fortressState.activeExpeditions) ? fortressState.activeExpeditions : [];
+                                        const maxExpSlots = Math.max(1, fortressState.level || 1);
+                                        const chosenRoute = STABLE_EXPEDITION_ROUTES.find(r => r.id === selectedExpRouteId) || STABLE_EXPEDITION_ROUTES[0];
+
+                                        return (
+                                            <div className="space-y-3">
+                                                <div className="bg-indigo-950/80 border border-cyan-400/70 rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2">
+                                                    <div>
+                                                        <p className="text-xs font-black text-cyan-300 uppercase">
+                                                            🗺️ Spedizioni della Scuderia
+                                                        </p>
+                                                        <p className="text-[10px] text-gray-300">
+                                                            Invia le cavalcature parcheggiate in Scuderia per ottenere Scaglie Arcane ✨, Oro 🪙 e ingredienti rari per la Cucina!
+                                                        </p>
+                                                    </div>
+                                                    <span className="bg-black/70 border border-cyan-400 text-cyan-200 text-[10px] font-black px-2.5 py-1 rounded-full shrink-0">
+                                                        Slot: {activeExpList.length} / {maxExpSlots}
+                                                    </span>
+                                                </div>
+
+                                                {fortressState.level < 1 ? (
+                                                    <div className="bg-black/60 border border-amber-800 rounded-xl p-4 text-center space-y-2">
+                                                        <p className="text-xs text-amber-200 font-bold">
+                                                            🔒 Costruisci prima l'Avamposto di Benalia (Fortezza Lv. 1) per sbloccare le Spedizioni!
+                                                        </p>
+                                                        <button onClick={() => setFortressTab("overview")} className="bg-amber-500 text-black font-black text-xs px-4 py-2 rounded-lg">
+                                                            Vai alla Costruzione ➔
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="space-y-3">
+                                                        {/* 1. SPEDIZIONI ATTUALMENTE IN CORSO O PRONTE DA RITIRARE */}
+                                                        {activeExpList.length > 0 && (
+                                                            <div className="space-y-2">
+                                                                <p className="text-[10px] font-black uppercase text-amber-300">
+                                                                    ⏳ Spedizioni in Viaggio ({activeExpList.length}):
+                                                                </p>
+                                                                {activeExpList.map(ex => {
+                                                                    const remMs = Math.max(0, ex.endTime - fortressNow);
+                                                                    const isReady = remMs <= 0;
+                                                                    const totMs = Math.max(1, ex.endTime - ex.startTime);
+                                                                    const pct = Math.max(0, Math.min(100, Math.round(((totMs - remMs) / totMs) * 100)));
+                                                                    return (
+                                                                        <div key={ex.id} className={`rounded-xl border-2 p-2.5 space-y-2 ${isReady ? "bg-emerald-950/75 border-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.45)]" : "bg-slate-900/90 border-cyan-600/70"}`}>
+                                                                            <div className="flex items-center gap-2.5">
+                                                                                <img
+                                                                                    src={ex.mount ? ex.mount.img : "./rpg_monster_default.png"}
+                                                                                    alt={ex.mount ? ex.mount.name : "Mount"}
+                                                                                    onError={(e) => { if (e.target.getAttribute("src") !== "./rpg_monster_default.png") e.target.src = "./rpg_monster_default.png"; }}
+                                                                                    className="w-14 h-14 rounded-lg object-cover border border-amber-300 shrink-0"
+                                                                                />
+                                                                                <div className="min-w-0 flex-1">
+                                                                                    <p className="text-xs font-black text-amber-200 truncate">
+                                                                                        {ex.mount ? (ex.mount.manaIcon + " " + ex.mount.name) : "Cavalcatura"} ➔ {ex.routeName}
+                                                                                    </p>
+                                                                                    {ex.hasSpecBonus && (
+                                                                                        <span className="inline-block bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-[9px] font-black px-1.5 py-0.5 rounded mt-0.5">
+                                                                                            🌟 Bonus Specie Attivo
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <span className={`font-mono font-black text-xs px-2 py-1 rounded-lg border shrink-0 ${isReady ? "bg-emerald-500 text-black border-white animate-pulse" : "bg-black text-amber-300 border-amber-500"}`}>
+                                                                                    {isReady ? "🎁 PRONTA!" : ("⏳ " + formatFortressCountdown(remMs))}
+                                                                                </span>
+                                                                            </div>
+                                                                            <div className="w-full h-2.5 bg-gray-950 rounded-full overflow-hidden border border-gray-700">
+                                                                                <div className={`h-full transition-all duration-500 ${isReady ? "bg-emerald-400" : "bg-gradient-to-r from-cyan-500 to-amber-400"}`} style={{ width: pct + "%" }} />
+                                                                            </div>
+                                                                            <div className="flex flex-wrap gap-2 justify-between items-center">
+                                                                                {isReady ? (
+                                                                                    <button
+                                                                                        onClick={() => claimStableExpedition(ex.id)}
+                                                                                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-black text-xs py-2 rounded-xl shadow active:scale-95"
+                                                                                    >
+                                                                                        🎁 Ritira Bottino & Richiama Cavalcatura
+                                                                                    </button>
+                                                                                ) : (
+                                                                                    <React.Fragment>
+                                                                                        <button
+                                                                                            onClick={() => speedUpStableExpedition(ex.id, false)}
+                                                                                            className="bg-amber-500 hover:bg-amber-400 text-black font-black text-[10px] px-3 py-1.5 rounded-lg active:scale-95"
+                                                                                        >
+                                                                                            ⚡ Accelera -2 Ore (1 💎)
+                                                                                        </button>
+                                                                                        {useMasterConsole && (
+                                                                                            <button
+                                                                                                onClick={() => speedUpStableExpedition(ex.id, true)}
+                                                                                                className="bg-purple-700 hover:bg-purple-600 text-white font-black text-[10px] px-3 py-1.5 rounded-lg"
+                                                                                            >
+                                                                                                👑 Master: Completa Ora
+                                                                                            </button>
+                                                                                        )}
+                                                                                    </React.Fragment>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        )}
+
+                                                        {/* 2. SCELTA ROTTA DI SPEDIZIONE */}
+                                                        <div className="space-y-1.5">
+                                                            <p className="text-[10px] font-black uppercase text-amber-300">
+                                                                🧭 1. Scegli la Meta della Spedizione:
+                                                            </p>
+                                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                                {STABLE_EXPEDITION_ROUTES.map(rt => {
+                                                                    const locked = fortressState.level < rt.minFortressLvl;
+                                                                    const isSel = selectedExpRouteId === rt.id;
+                                                                    return (
+                                                                        <button
+                                                                            key={rt.id}
+                                                                            disabled={locked}
+                                                                            onClick={() => setSelectedExpRouteId(rt.id)}
+                                                                            className={`p-2.5 rounded-xl border-2 text-left space-y-1 transition-all ${
+                                                                                locked
+                                                                                    ? "bg-gray-950 border-gray-800 opacity-50 cursor-not-allowed"
+                                                                                    : (isSel ? "bg-indigo-950 border-amber-300 shadow-lg" : "bg-gray-900 border-gray-700 hover:border-cyan-400")
+                                                                            }`}
+                                                                        >
+                                                                            <div className="flex justify-between items-center gap-1">
+                                                                                <p className="text-xs font-black text-amber-200 leading-tight">{rt.name}</p>
+                                                                                <span className="text-[9px] font-black bg-black/70 text-cyan-300 px-1.5 py-0.5 rounded shrink-0">
+                                                                                    {locked ? ("🔒 Lv." + rt.minFortressLvl) : ("⏳ " + rt.durationLabel)}
+                                                                                </span>
+                                                                            </div>
+                                                                            <p className="text-[10px] text-emerald-300 font-bold">{rt.preferLabel}</p>
+                                                                            <p className="text-[9px] text-gray-300 leading-snug">{rt.rewardPreview}</p>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* 3. SCEGLI CAVALCATURA DALLA SCUDERIA DA INVIARE */}
+                                                        <div className="space-y-1.5">
+                                                            <p className="text-[10px] font-black uppercase text-amber-300">
+                                                                🐎 2. Invia una Cavalcatura dalla Scuderia ({stableList.length} disponibili):
+                                                            </p>
+                                                            {stableList.length === 0 ? (
+                                                                <div className="bg-black/50 border border-gray-800 rounded-xl p-3 text-center space-y-2">
+                                                                    <p className="text-[11px] text-gray-400 italic">
+                                                                        Nessuna cavalcatura libera in Scuderia. Parcheggiane una dalla scheda Scuderia o addestrane altre dal Bivacco (Lv. 10+)!
+                                                                    </p>
+                                                                    <button onClick={() => setFortressTab("stable")} className="bg-amber-600 text-white font-black text-[11px] px-3 py-1.5 rounded-lg">
+                                                                        Vai alla Scuderia ➔
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                                    {stableList.map(mnt => {
+                                                                        const hasBonus = isMountBonusForRoute(mnt, chosenRoute);
+                                                                        const slotsFull = activeExpList.length >= maxExpSlots;
+                                                                        return (
+                                                                            <div key={mnt.uid} className={`bg-gray-900/90 border rounded-xl p-2 flex items-center justify-between gap-2 ${hasBonus ? "border-emerald-400" : "border-gray-700"}`}>
+                                                                                <div className="flex items-center gap-2 min-w-0">
+                                                                                    <img
+                                                                                        src={mnt.img}
+                                                                                        alt={mnt.name}
+                                                                                        onError={(e) => { if (e.target.getAttribute("src") !== "./rpg_monster_default.png") e.target.src = "./rpg_monster_default.png"; }}
+                                                                                        className="w-12 h-12 rounded-lg object-cover border border-amber-300 shrink-0"
+                                                                                    />
+                                                                                    <div className="min-w-0">
+                                                                                        <p className="text-xs font-black text-amber-200 truncate">{mnt.manaIcon} {mnt.name}</p>
+                                                                                        <p className="text-[10px] text-gray-300">
+                                                                                            {mnt.flying ? "✈️ Volante" : "🐾 Terrestre"} {hasBonus ? "• 🌟 BONUS!" : ""}
+                                                                                        </p>
+                                                                                    </div>
+                                                                                </div>
+                                                                                <button
+                                                                                    disabled={slotsFull}
+                                                                                    onClick={() => launchStableExpedition(mnt.uid, chosenRoute.id)}
+                                                                                    className="bg-cyan-600 hover:bg-cyan-500 disabled:bg-gray-800 disabled:text-gray-500 text-white font-black text-[10px] px-2.5 py-2 rounded-lg shrink-0 active:scale-95"
+                                                                                >
+                                                                                    {slotsFull ? "Pieno" : "🚀 Invia"}
+                                                                                </button>
+                                                                            </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
 
                                     {/* ===================================================== */}
                                     {/* SCHEDA 3: NOME FORTEZZA E STENDARDO PERSONALIZZABILE  */}
@@ -19188,28 +19604,77 @@
                                 </div>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
-                                {Object.values(RPG_AURAS_DB).map(au => (
-                                    <div key={au.id} className="bg-gray-950 border border-fuchsia-500/60 rounded-xl p-2.5 flex flex-col justify-between gap-2">
-                                        <div>
-                                            <div className="flex justify-between items-center gap-1">
-                                                <p className="text-white font-black text-xs">{au.name}</p>
-                                                <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${au.duration === "persistent" ? "bg-emerald-700 text-white" : "bg-orange-600 text-white"}`}>
-                                                    {au.duration === "persistent" ? "Persistente" : "Battaglia"}
-                                                </span>
+                           {/* SELETTORE BERSAGLIO: L'INCANTATORE PUÒ INCANTARE QUALSIASI COMPAGNO VIVO */}
+                            {(() => {
+                                const auraParty = party.length > 0 ? party.filter(h => h && h.status !== "dead") : (character ? [character] : []);
+                                const effectiveTarget = auraParty.find(h => h.id === selectedAuraTargetId) || character;
+                                const canCastAuras = isAuraCaster(character);
+
+                                return (
+                                    <div className="space-y-2.5">
+                                        {!canCastAuras && (
+                                            <div className="bg-red-950/85 border border-red-400 rounded-xl p-2.5 text-center text-xs font-black text-red-200">
+                                                ⛔ {character.name} non è un Mago, Sciamano, Necromante o Chierico. Seleziona uno di questi incantatori per lanciare un'Aura sui tuoi compagni!
                                             </div>
-                                            <p className="text-gray-300 text-[10px] mt-1 leading-snug">{au.desc}</p>
+                                        )}
+
+                                        <div className="bg-fuchsia-950/50 border border-fuchsia-400/70 rounded-xl p-2.5 space-y-1.5">
+                                            <p className="text-[10px] font-black uppercase text-fuchsia-200">
+                                                🎯 Scegli chi riceve l'Incanta Creatura (Lanciata da {character.name}):
+                                            </p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {auraParty.map(h => {
+                                                    const isSel = effectiveTarget && effectiveTarget.id === h.id;
+                                                    return (
+                                                        <button
+                                                            key={h.id}
+                                                            onClick={() => setSelectedAuraTargetId(h.id)}
+                                                            className={`px-2.5 py-1.5 rounded-lg text-xs font-black border transition-all active:scale-95 ${
+                                                                isSel
+                                                                    ? "bg-fuchsia-500 text-white border-white shadow-md scale-[1.02]"
+                                                                    : "bg-gray-900 text-gray-300 border-gray-700 hover:border-fuchsia-400"
+                                                            }`}
+                                                        >
+                                                            {isSel ? "🎯 " : "🛡️ "}{h.name}
+                                                            {h.id === character.id ? " (Tu)" : ""}
+                                                            {h.activeAura ? " ✨" : ""}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            {effectiveTarget && effectiveTarget.activeAura && (
+                                                <p className="text-[10px] text-amber-300 font-bold">
+                                                    ⚠️ {effectiveTarget.name} ha già attiva: {effectiveTarget.activeAura.name} (lanciandone un'altra la sostituirà).
+                                                </p>
+                                            )}
                                         </div>
-                                        <button
-                                            onClick={() => castAuraOnHero(au.id, selectedAuraTargetId || character.id)}
-                                            className="w-full bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-black py-1.5 rounded-lg text-xs shadow"
-                                        >
-                                            ✨ Incanta ({au.costAmount} {au.costColor === "ANY" ? "Mana" : au.costColor})
-                                        </button>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+                                            {Object.values(RPG_AURAS_DB).map(au => (
+                                                <div key={au.id} className="bg-gray-950 border border-fuchsia-500/60 rounded-xl p-2.5 flex flex-col justify-between gap-2">
+                                                    <div>
+                                                        <div className="flex justify-between items-center gap-1">
+                                                            <p className="text-white font-black text-xs">{au.name}</p>
+                                                            <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${au.duration === "persistent" ? "bg-emerald-700 text-white" : "bg-orange-600 text-white"}`}>
+                                                                {au.duration === "persistent" ? "Persistente" : "Battaglia"}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-gray-300 text-[10px] mt-1 leading-snug">{au.desc}</p>
+                                                    </div>
+                                                    <button
+                                                        disabled={!canCastAuras}
+                                                        onClick={() => castAuraOnHero(au.id, effectiveTarget ? effectiveTarget.id : character.id)}
+                                                        className="w-full bg-fuchsia-600 hover:bg-fuchsia-500 disabled:bg-gray-800 disabled:text-gray-500 text-white font-black py-1.5 px-2 rounded-lg text-xs shadow active:scale-95"
+                                                    >
+                                                        ✨ Incanta {effectiveTarget ? effectiveTarget.name : character.name} ({au.costAmount} {au.costColor === "ANY" ? "Mana" : au.costColor})
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
-                                ))}
-                            </div>
-                        </div>, () => setShowAurasModal(false), 
+                                );
+                            })()}
+                        </div>, () => setShowAurasModal(false),
                   false
                 )}
 
