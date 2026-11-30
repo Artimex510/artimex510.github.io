@@ -6776,6 +6776,12 @@
                 const mainCol = (h.manaIdentity && h.manaIdentity[0]) ? h.manaIdentity[0] : "G";
                 pool[mainCol] = Math.min(12, (pool[mainCol] || 0) + 1);
             }
+            if (typeof getHeroTalentBonuses === "function") {
+                const mLvl = getHeroTalentBonuses(h).extraManaLevel || 0;
+                const mainColT = (h.manaIdentity && h.manaIdentity[0]) ? h.manaIdentity[0] : "U";
+                if (mLvl >= 3) pool[mainColT] = Math.min(12, (pool[mainColT] || 0) + 2);
+                else if (mLvl === 2 || (mLvl === 1 && tick % 2 === 0)) pool[mainColT] = Math.min(12, (pool[mainColT] || 0) + 1);
+            }
           
             return { ...h, manaPool: pool, nodeTickCounter: tick };
         };
@@ -7015,6 +7021,16 @@
                 if (storyFlags.phyrexia_judgment_done && isChronicleBossDefeated("boss_atraxa_unifier")) {
                     eqStr += 3; eqAgi += 3; eqMag += 3; eqCon += 3;
                 }
+            }
+
+            // Bonus dell'Albero dei Talenti della Scintilla (4 Rami x 6 Livelli)
+            if (typeof getHeroTalentBonuses === "function") {
+                const tBon = getHeroTalentBonuses(char);
+                eqStr += tBon.str;
+                eqAgi += tBon.agi;
+                eqMag += tBon.mag;
+                eqCon += tBon.con;
+                tBon.keywords.forEach(k => { if (!activeKeywords.includes(k)) activeKeywords.push(k); });
             }
           
             // BONUS DA INCANTA CREATURA (AURA MISTICA ATTIVA SULL'EROE)
@@ -7465,7 +7481,8 @@
             const pool = Object.assign({}, caster.manaPool || {});
             pool[spellObj.costColor] = Math.max(0, (pool[spellObj.costColor] || 0) - spellObj.costAmount);
 
-            const healAmount = d8RollValue + classLvl;
+            const healTalentExtra = typeof getHeroTalentBonuses === "function" ? (getHeroTalentBonuses(caster).healD8Bonus || 0) : 0;
+            const healAmount = d8RollValue + classLvl + healTalentExtra;
             let logMsg = "";
             let revivedHeroInCombat = null;
 
@@ -7859,6 +7876,295 @@
                     });
                 }
             }
+        };
+
+        // ============================================================================
+        // --- ALBERO DEI TALENTI DELLA SCINTILLA (4 RAMI x 6 LIVELLI STILE DIABLO) ---
+        // ============================================================================
+        const [showTalentsModal, setShowTalentsModal] = useState(false);
+        const [activeTalentBranch, setActiveTalentBranch] = useState("martial");
+
+        const SPARK_TALENT_BRANCHES = {
+            martial: {
+                id: "martial",
+                name: "Furia Marziale",
+                icon: "⚔️",
+                accentBorder: "border-red-400",
+                accentBg: "from-red-950/90 via-orange-950/70 to-slate-950",
+                maxBranchPts: 15,
+                superBonusTitle: "👑 Signore della Guerra (100% Ramo)",
+                superBonusDesc: "+5 FOR, +4 AGI, +8 COS e Doppio Attacco permanente!",
+                nodes: {
+                    root: { id: "m_root", name: "Tempra d'Acciaio", icon: "🗡️", maxRank: 2, requiresAny: [], desc: "+2 FOR e +1 COS per grado." },
+                    l2: { id: "m_l2", name: "Lama Brutale", icon: "🪓", maxRank: 2, requiresAny: ["m_root"], desc: "+3 Danni su attacchi FOR per grado." },
+                    r2: { id: "m_r2", name: "Guardia Marziale", icon: "🛡️", maxRank: 2, requiresAny: ["m_root"], desc: "+1 FOR, +2 AGI e +1 D20 su FOR/AGI per grado." },
+                    l3: { id: "m_l3", name: "Impatto Sismico", icon: "💥", maxRank: 1, requiresAny: ["m_l2"], desc: "+2 FOR e sblocca Travolgere." },
+                    r3: { id: "m_r3", name: "Scatto del Duellante", icon: "⚡", maxRank: 1, requiresAny: ["m_r2"], desc: "Sblocca Attacco Improvviso e Rapidità." },
+                    l4: { id: "m_l4", name: "Sete di Sangue", icon: "🩸", maxRank: 2, requiresAny: ["m_l3"], desc: "+2 FOR e +3 Danni fisici (FOR/AGI) per grado." },
+                    r4: { id: "m_r4", name: "Turbine d'Acciaio", icon: "🌀", maxRank: 2, requiresAny: ["m_r3"], desc: "+2 AGI e +2 Danni fisici (FOR/AGI) per grado." },
+                    l5: { id: "m_l5", name: "Furia Sanguinaria", icon: "👹", maxRank: 1, requiresAny: ["m_l4"], desc: "Critico su 19–20 con FOR e +5 Danni sui Critici." },
+                    r5: { id: "m_r5", name: "Danza delle Lame", icon: "🌪️", maxRank: 1, requiresAny: ["m_r4"], desc: "+2 FOR/AGI e sblocca Fendente (50% AoE su Pedine)." },
+                    apex: { id: "m_apex", name: "Colpo del Campione", icon: "🔥", maxRank: 1, requiresAny: ["m_l5", "m_r5"], desc: "+4 FOR, +2 AGI e +6 Danni su tutti gli attacchi FOR/AGI." }
+                }
+            },
+            arcane: {
+                id: "arcane",
+                name: "Maestria Arcana",
+                icon: "🔮",
+                accentBorder: "border-cyan-400",
+                accentBg: "from-indigo-950/90 via-blue-950/75 to-slate-950",
+                maxBranchPts: 15,
+                superBonusTitle: "👑 Avatar del Mana (100% Ramo)",
+                superBonusDesc: "+6 MAG, +8 COS, +1 Mana extra a ogni nodo e Legame Vitale!",
+                nodes: {
+                    root: { id: "a_root", name: "Pozzo di Mana", icon: "💧", maxRank: 2, requiresAny: [], desc: "+2 MAG e +1 COS per grado." },
+                    l2: { id: "a_l2", name: "Risonanza Distruttiva", icon: "⚡", maxRank: 2, requiresAny: ["a_root"], desc: "+4 Danni su attacchi MAG per grado." },
+                    r2: { id: "a_r2", name: "Flusso delle Leyline", icon: "🌌", maxRank: 2, requiresAny: ["a_root"], desc: "+2 COS per grado e +1 Mana extra agli spostamenti (gr. 2: sempre!)." },
+                    l3: { id: "a_l3", name: "Velo Penetrante", icon: "👁️", maxRank: 1, requiresAny: ["a_l2"], desc: "+2 MAG e +2 al D20 sugli attacchi MAG." },
+                    r3: { id: "a_r3", name: "Balsamo Arcano", icon: "💚", maxRank: 1, requiresAny: ["a_r2"], desc: "+2 MAG e +5 PV extra a tutte le cure D8." },
+                    l4: { id: "a_l4", name: "Tempesta d'Etere", icon: "🌩️", maxRank: 2, requiresAny: ["a_l3"], desc: "+2 MAG e +3 Danni MAG per grado." },
+                    r4: { id: "a_r4", name: "Scudo Runico", icon: "🔷", maxRank: 2, requiresAny: ["a_r3"], desc: "+3 COS e -1 Danno subito per grado." },
+                    l5: { id: "a_l5", name: "Esplosione Sintonizzata", icon: "☣️", maxRank: 1, requiresAny: ["a_l4"], desc: "Critico su 19–20 con MAG e sblocca Proliferare." },
+                    r5: { id: "a_r5", name: "Grazia del Saggio", icon: "☀️", maxRank: 1, requiresAny: ["a_r4"], desc: "+4 PV curati a ogni colpo MAG a segno e sblocca Cautela." },
+                    apex: { id: "a_apex", name: "Arcimago della Scintilla", icon: "✨", maxRank: 1, requiresAny: ["a_l5", "a_r5"], desc: "+5 MAG, +5 Danni MAG e sblocca Imbloccabile." }
+                }
+            },
+            warden: {
+                id: "warden",
+                name: "Domatore & Difesa",
+                icon: "🛡️",
+                accentBorder: "border-emerald-400",
+                accentBg: "from-emerald-950/90 via-teal-950/70 to-slate-950",
+                maxBranchPts: 15,
+                superBonusTitle: "👑 Guardiano Eterno (100% Ramo)",
+                superBonusDesc: "+4 FOR/AGI/MAG, +12 COS, -3 Danni subiti extra e +10 Danni Cavalcatura!",
+                nodes: {
+                    root: { id: "w_root", name: "Pelle di Darksteel", icon: "🪨", maxRank: 2, requiresAny: [], desc: "+4 COS (+Salute max) per grado." },
+                    l2: { id: "w_l2", name: "Bastione Vivente", icon: "🏰", maxRank: 2, requiresAny: ["w_root"], desc: "-2 Danni subiti da nemici/pedine e +2 COS per grado." },
+                    r2: { id: "w_r2", name: "Legame del Domatore", icon: "🐎", maxRank: 2, requiresAny: ["w_root"], desc: "+5 Danni alla Cavalcatura e +2 al D20 Addestramento per grado." },
+                    l3: { id: "w_l3", name: "Scudo di Serra", icon: "☀️", maxRank: 1, requiresAny: ["w_l2"], desc: "+2 COS e sblocca Egida (-3 danni subiti)." },
+                    r3: { id: "w_r3", name: "Richiamo Selvaggio", icon: "🐾", maxRank: 1, requiresAny: ["w_r2"], desc: "+3 COS e +4 Danni agli attacchi del Famiglio." },
+                    l4: { id: "w_l4", name: "Corazza Vivente", icon: "⛓️", maxRank: 2, requiresAny: ["w_l3"], desc: "+3 COS e +1 FOR/MAG per grado." },
+                    r4: { id: "w_r4", name: "Sella da Guerra", icon: "🦅", maxRank: 2, requiresAny: ["w_r3"], desc: "+6 Danni alla Cavalcatura e +2 FOR/AGI per grado." },
+                    l5: { id: "w_l5", name: "Baluardo Sacro", icon: "⚜️", maxRank: 1, requiresAny: ["w_l4"], desc: "Sblocca Cautela (dimezza danni) e -2 Danni subiti extra." },
+                    r5: { id: "w_r5", name: "Furia del Branco", icon: "🐉", maxRank: 1, requiresAny: ["w_r4"], desc: "+8 Danni e +6 PV curati quando la Cavalcatura attacca." },
+                    apex: { id: "w_apex", name: "Egida Immortale", icon: "💎", maxRank: 1, requiresAny: ["w_l5", "w_r5"], desc: "+6 COS, sblocca Indomabile (rialzo da 0 PV) e Indistruttibile." }
+                }
+            },
+            shadow: {
+                id: "shadow",
+                name: "Ombra & Fortuna",
+                icon: "🗡️",
+                accentBorder: "border-purple-400",
+                accentBg: "from-purple-950/90 via-fuchsia-950/65 to-slate-950",
+                maxBranchPts: 15,
+                superBonusTitle: "👑 Re dei Ladri (100% Ramo)",
+                superBonusDesc: "+6 AGI, +4 FOR, +6 COS, Attacco Improvviso, Legame Vitale e +12 🪙 a ogni colpo!",
+                nodes: {
+                    root: { id: "s_root", name: "Riflessi Felini", icon: "🐱", maxRank: 2, requiresAny: [], desc: "+2 AGI e +1 FOR per grado." },
+                    l2: { id: "s_l2", name: "Lame Intinte", icon: "🧪", maxRank: 2, requiresAny: ["s_root"], desc: "+3 Danni AGI per grado (al grado 2: +1 Veleno su colpo AGI)." },
+                    r2: { id: "s_r2", name: "Mani Leste", icon: "🪙", maxRank: 2, requiresAny: ["s_root"], desc: "+2 AGI e ruba +5 🪙 per grado a ogni colpo AGI a segno!" },
+                    l3: { id: "s_l3", name: "Colpo nell'Ombra", icon: "🌑", maxRank: 1, requiresAny: ["s_l2"], desc: "+2 al D20 su AGI e sblocca Imbloccabile." },
+                    r3: { id: "s_r3", name: "Passo Fantasma", icon: "💨", maxRank: 1, requiresAny: ["s_r2"], desc: "-2 Danni subiti e sblocca Rapidità." },
+                    l4: { id: "s_l4", name: "Punto Vitale", icon: "🎯", maxRank: 2, requiresAny: ["s_l3"], desc: "+2 AGI e +3 Danni AGI per grado." },
+                    r4: { id: "s_r4", name: "Istinto del Cacciatore", icon: "🏹", maxRank: 2, requiresAny: ["s_r3"], desc: "+2 FOR/AGI e +2 al D20 su AGI per grado." },
+                    l5: { id: "s_l5", name: "Marchio Letale", icon: "☠️", maxRank: 1, requiresAny: ["s_l4"], desc: "Critico su 19–20 con AGI e sblocca Tocco Letale." },
+                    r5: { id: "s_r5", name: "Sussurro di Ragavan", icon: "🐒", maxRank: 1, requiresAny: ["s_r4"], desc: "+10 🪙 extra su ogni Critico e sblocca Esaltato." },
+                    apex: { id: "s_apex", name: "Signore delle Ombre", icon: "🦇", maxRank: 1, requiresAny: ["s_l5", "s_r5"], desc: "+5 AGI, +6 Danni AGI e sblocca Infettare." }
+                }
+            }
+        };
+
+        const getHeroTotalSparkPoints = (heroObj) => {
+            if (!heroObj) return 0;
+            const totalLvl = (heroObj.level || 1) + (heroObj.secondaryLevel || 0);
+            return totalLvl + Math.floor(totalLvl / 3) + (heroObj.isLegendary ? 1 : 0) + (heroObj.sparkIgnited ? 2 : 0);
+        };
+
+        const getHeroSpentSparkPoints = (heroObj) => {
+            if (!heroObj || !heroObj.sparkTalents) return 0;
+            let sum = 0;
+            Object.keys(heroObj.sparkTalents).forEach(k => {
+                sum += (heroObj.sparkTalents[k] || 0);
+            });
+            return sum;
+        };
+
+        const getBranchSpentPoints = (heroObj, branchId) => {
+            const br = SPARK_TALENT_BRANCHES[branchId];
+            if (!br || !heroObj || !heroObj.sparkTalents) return 0;
+            let sum = 0;
+            Object.keys(br.nodes).forEach(pos => {
+                const nId = br.nodes[pos].id;
+                sum += (heroObj.sparkTalents[nId] || 0);
+            });
+            return sum;
+        };
+
+        const getHeroTalentBonuses = (heroObj) => {
+            const out = {
+                str: 0, agi: 0, mag: 0, con: 0,
+                strDmgBonus: 0, agiDmgBonus: 0, magDmgBonus: 0, critDmgBonus: 0,
+                strRollBonus: 0, agiRollBonus: 0, magRollBonus: 0,
+                strCrit19: false, agiCrit19: false, magCrit19: false,
+                extraPoisonOnAgi: 0, goldOnAgiHit: 0, goldOnAnyHit: 0, goldOnCrit: 0,
+                extraManaLevel: 0, healD8Bonus: 0, magHitHeal: 0,
+                dmgReduction: 0, mountDmgBonus: 0, mountHitHeal: 0,
+                tameBonus: 0, familiarDmgBonus: 0,
+                keywords: [],
+                completedBranches: []
+            };
+            if (!heroObj || !heroObj.sparkTalents) return out;
+            const t = heroObj.sparkTalents;
+            const addKw = (k) => { if (out.keywords.indexOf(k) === -1) out.keywords.push(k); };
+            const isMaxed = (brId) => getBranchSpentPoints(heroObj, brId) >= SPARK_TALENT_BRANCHES[brId].maxBranchPts;
+
+            // --- 1. FURIA MARZIALE ---
+            const mRoot = t.m_root || 0, mL2 = t.m_l2 || 0, mR2 = t.m_r2 || 0;
+            const mL3 = t.m_l3 || 0, mR3 = t.m_r3 || 0, mL4 = t.m_l4 || 0;
+            const mR4 = t.m_r4 || 0, mL5 = t.m_l5 || 0, mR5 = t.m_r5 || 0, mApex = t.m_apex || 0;
+
+            out.str += mRoot * 2; out.con += mRoot * 1;
+            out.strDmgBonus += mL2 * 3;
+            out.str += mR2 * 1; out.agi += mR2 * 2; out.strRollBonus += mR2; out.agiRollBonus += mR2;
+            if (mL3 >= 1) { out.str += 2; addKw("Travolgere"); }
+            if (mR3 >= 1) { addKw("Attacco Improvviso"); addKw("Rapidità"); }
+            out.str += mL4 * 2; out.strDmgBonus += mL4 * 3; out.agiDmgBonus += mL4 * 3;
+            out.agi += mR4 * 2; out.strDmgBonus += mR4 * 2; out.agiDmgBonus += mR4 * 2;
+            if (mL5 >= 1) { out.strCrit19 = true; out.critDmgBonus += 5; }
+            if (mR5 >= 1) { out.str += 2; out.agi += 2; addKw("Fendente"); }
+            if (mApex >= 1) { out.str += 4; out.agi += 2; out.strDmgBonus += 6; out.agiDmgBonus += 6; }
+            if (isMaxed("martial")) {
+                out.str += 5; out.agi += 4; out.con += 8;
+                addKw("Doppio Attacco");
+                out.completedBranches.push("⚔️ Signore della Guerra");
+            }
+
+            // --- 2. MAESTRIA ARCANA ---
+            const aRoot = t.a_root || 0, aL2 = t.a_l2 || 0, aR2 = t.a_r2 || 0;
+            const aL3 = t.a_l3 || 0, aR3 = t.a_r3 || 0, aL4 = t.a_l4 || 0;
+            const aR4 = t.a_r4 || 0, aL5 = t.a_l5 || 0, aR5 = t.a_r5 || 0, aApex = t.a_apex || 0;
+
+            out.mag += aRoot * 2; out.con += aRoot * 1;
+            out.magDmgBonus += aL2 * 4;
+            out.con += aR2 * 2; out.extraManaLevel += aR2;
+            if (aL3 >= 1) { out.mag += 2; out.magRollBonus += 2; }
+            if (aR3 >= 1) { out.mag += 2; out.healD8Bonus += 5; }
+            out.mag += aL4 * 2; out.magDmgBonus += aL4 * 3;
+            out.con += aR4 * 3; out.dmgReduction += aR4 * 1;
+            if (aL5 >= 1) { out.magCrit19 = true; addKw("Proliferare"); }
+            if (aR5 >= 1) { out.magHitHeal += 4; addKw("Cautela"); }
+            if (aApex >= 1) { out.mag += 5; out.magDmgBonus += 5; addKw("Imbloccabile"); }
+            if (isMaxed("arcane")) {
+                out.mag += 6; out.con += 8; out.extraManaLevel += 1;
+                addKw("Legame Vitale");
+                out.completedBranches.push("🔮 Avatar del Mana");
+            }
+
+            // --- 3. DOMATORE & DIFESA ---
+            const wRoot = t.w_root || 0, wL2 = t.w_l2 || 0, wR2 = t.w_r2 || 0;
+            const wL3 = t.w_l3 || 0, wR3 = t.w_r3 || 0, wL4 = t.w_l4 || 0;
+            const wR4 = t.w_r4 || 0, wL5 = t.w_l5 || 0, wR5 = t.w_r5 || 0, wApex = t.w_apex || 0;
+
+            out.con += wRoot * 4;
+            out.dmgReduction += wL2 * 2; out.con += wL2 * 2;
+            out.mountDmgBonus += wR2 * 5; out.tameBonus += wR2 * 2;
+            if (wL3 >= 1) { out.con += 2; addKw("Egida"); }
+            if (wR3 >= 1) { out.con += 3; out.familiarDmgBonus += 4; }
+            out.con += wL4 * 3; out.str += wL4 * 1; out.mag += wL4 * 1;
+            out.mountDmgBonus += wR4 * 6; out.str += wR4 * 2; out.agi += wR4 * 2;
+            if (wL5 >= 1) { addKw("Cautela"); out.dmgReduction += 2; }
+            if (wR5 >= 1) { out.mountDmgBonus += 8; out.mountHitHeal += 6; }
+            if (wApex >= 1) { out.con += 6; addKw("Indomabile"); addKw("Indistruttibile"); }
+            if (isMaxed("warden")) {
+                out.str += 4; out.agi += 4; out.mag += 4; out.con += 12;
+                out.dmgReduction += 3; out.mountDmgBonus += 10;
+                out.completedBranches.push("🛡️ Guardiano Eterno");
+            }
+
+            // --- 4. OMBRA & FORTUNA ---
+            const sRoot = t.s_root || 0, sL2 = t.s_l2 || 0, sR2 = t.s_r2 || 0;
+            const sL3 = t.s_l3 || 0, sR3 = t.s_r3 || 0, sL4 = t.s_l4 || 0;
+            const sR4 = t.s_r4 || 0, sL5 = t.s_l5 || 0, sR5 = t.s_r5 || 0, sApex = t.s_apex || 0;
+
+            out.agi += sRoot * 2; out.str += sRoot * 1;
+            out.agiDmgBonus += sL2 * 3;
+            if (sL2 >= 2) out.extraPoisonOnAgi += 1;
+            out.agi += sR2 * 2; out.goldOnAgiHit += sR2 * 5;
+            if (sL3 >= 1) { out.agiRollBonus += 2; addKw("Imbloccabile"); }
+            if (sR3 >= 1) { out.dmgReduction += 2; addKw("Rapidità"); }
+            out.agi += sL4 * 2; out.agiDmgBonus += sL4 * 3;
+            out.str += sR4 * 2; out.agi += sR4 * 2; out.agiRollBonus += sR4 * 2;
+            if (sL5 >= 1) { out.agiCrit19 = true; addKw("Tocco Letale"); }
+            if (sR5 >= 1) { out.goldOnCrit += 10; addKw("Esaltato"); }
+            if (sApex >= 1) { out.agi += 5; out.agiDmgBonus += 6; addKw("Infettare"); }
+            if (isMaxed("shadow")) {
+                out.agi += 6; out.str += 4; out.con += 6; out.goldOnAnyHit += 12;
+                addKw("Attacco Improvviso"); addKw("Legame Vitale");
+                out.completedBranches.push("🗡️ Re dei Ladri");
+            }
+
+            return out;
+        };
+
+        const isTalentNodeUnlocked = (heroObj, nodeObj) => {
+            if (!nodeObj || !nodeObj.requiresAny || nodeObj.requiresAny.length === 0) return true;
+            const t = (heroObj && heroObj.sparkTalents) ? heroObj.sparkTalents : {};
+            return nodeObj.requiresAny.some(reqId => (t[reqId] || 0) >= 1);
+        };
+
+        const investSparkTalentPoint = (nodeObj) => {
+            if (!character || !nodeObj) return;
+            const avail = getHeroTotalSparkPoints(character) - getHeroSpentSparkPoints(character);
+            if (avail <= 0) {
+                return alert("Nessun Punto Scintilla disponibile per " + character.name + "! Sali di livello o accendi la Scintilla per ottenerne altri.");
+            }
+            if (!isTalentNodeUnlocked(character, nodeObj)) {
+                return alert("🔒 Sblocca prima almeno 1 grado nel nodo collegato precedente!");
+            }
+            const curMap = Object.assign({}, character.sparkTalents || {});
+            const curRank = curMap[nodeObj.id] || 0;
+            if (curRank >= nodeObj.maxRank) {
+                return alert("Questo nodo è già al grado massimo!");
+            }
+
+            const oldMax = getFinalStats(character).maxHP;
+            const oldCompleted = getHeroTalentBonuses(character).completedBranches.length;
+
+            curMap[nodeObj.id] = curRank + 1;
+            const updated = Object.assign({}, character, { sparkTalents: curMap });
+            const newMax = getFinalStats(updated).maxHP;
+            const newCompletedList = getHeroTalentBonuses(updated).completedBranches;
+            if (newMax > oldMax && updated.currentHP > 0) {
+                updated.currentHP = Math.min(newMax, updated.currentHP + (newMax - oldMax));
+            }
+
+            saveCharState(updated);
+            if (typeof playTriadSfx === "function") playTriadSfx(newCompletedList.length > oldCompleted ? "win" : "flip_good");
+
+            if (newCompletedList.length > oldCompleted) {
+                setEventBanner(`👑✨ RAMO COMPLETATO AL 100%! **${updated.name}** sblocca il Superbonus **${newCompletedList[newCompletedList.length - 1]}**!`);
+            } else {
+                setEventBanner(`✨ TALENTO SBLOCCATO! **${updated.name}** potenzia **${nodeObj.name}** (${curRank + 1}/${nodeObj.maxRank})!`);
+            }
+        };
+
+        const resetHeroSparkTalents = () => {
+            if (!character) return;
+            if (combatState) return alert("⛔ Non puoi azzerare i Talenti durante il combattimento!");
+            const spent = getHeroSpentSparkPoints(character);
+            if (spent <= 0) return alert(character.name + " non ha ancora speso Punti Scintilla!");
+            if ((character.gold || 0) < 50) return alert("Servono 50 Monete d'Oro (🪙) per azzerare i Talenti di " + character.name + "!");
+            if (!window.confirm("Vuoi spendere 50 🪙 per azzerare tutti i Talenti di " + character.name + " e riavere indietro tutti i " + spent + " Punti Scintilla?")) return;
+
+            const updated = Object.assign({}, character, {
+                gold: character.gold - 50,
+                sparkTalents: {}
+            });
+            const newMax = getFinalStats(updated).maxHP;
+            if (updated.currentHP > newMax) updated.currentHP = newMax;
+            saveCharState(updated);
+            setEventBanner(`🔄✨ Talenti di **${character.name}** azzerati! Hai di nuovo **${getHeroTotalSparkPoints(updated)} Punti Scintilla** pronti da assegnare!`);
         };
 
         // ============================================================================
@@ -10662,8 +10968,9 @@
             const statBonus = Math.max(stats.agi || 10, stats.mag || 10);
             const d20 = Math.floor(Math.random() * 20) + 1;
             const total = d20 + Math.floor(statBonus / 2) + foodBonus;
+            const tameExtra = typeof getHeroTalentBonuses === "function" ? (getHeroTalentBonuses(updatedChar).tameBonus || 0) : 0;
 
-            if (d20 === 20 || total >= mountObj.tameDC) {
+            if (d20 === 20 || (total + tameExtra) >= mountObj.tameDC) {
                 if (typeof playTriadSfx === "function") playTriadSfx("win");
                 let parkedNote = "";
                 if (updatedChar.mount && fortressState && fortressState.level >= 1) {
@@ -10723,6 +11030,13 @@
             const isCrit = d20 === 20 || (hasDeathtouch && d20 >= 18);
 
             let dmg = m.baseDmg + Math.floor(((stats.str || 10) + (stats.mag || 10)) / 6);
+            if (typeof getHeroTalentBonuses === "function") {
+                const mTBon = getHeroTalentBonuses(character);
+                dmg += (mTBon.mountDmgBonus || 0);
+                if (mTBon.mountHitHeal > 0) {
+                    updatedChar.currentHP = Math.min(stats.maxHP, updatedChar.currentHP + mTBon.mountHitHeal);
+                }
+            }
             if (typeAdvantage) dmg = Math.round(dmg * 1.5);
             if (m.keywords.indexOf("Travolgere") !== -1) dmg += 4;
             if (hasRapid) dmg += 2;
@@ -14363,6 +14677,7 @@
             setShowCampfireModal(false);
             if (typeof setShowFortressModal === "function") setShowFortressModal(false);
             if (typeof setShowChroniclesModal === "function") setShowChroniclesModal(false);
+            if (typeof setShowTalentsModal === "function") setShowTalentsModal(false);
             setShowCabalPitModal(false);
             setShowBestiaryModal(false);
             setShowSaveModal(false);
@@ -14454,7 +14769,7 @@
                     // ATTACCO AUTOMATICO DELLE PEDINE FAMIGLIO SCHIERATE DALLA COMPAGNIA!
                     updatedPartyList.forEach(h => {
                         if (h.status === "alive" && h.currentHP > 0 && h.activeToken && updatedCombatState.currentHP > 1) {
-                            const tokDmg = (h.activeToken.dmg || 5) + (h.activeToken.bonusDmg || 0);
+                            const tokDmg = (h.activeToken.dmg || 5) + (h.activeToken.bonusDmg || 0) + (typeof getHeroTalentBonuses === "function" ? (getHeroTalentBonuses(h).familiarDmgBonus || 0) : 0);
                             updatedCombatState.currentHP = Math.max(1, updatedCombatState.currentHP - tokDmg);
                             extraLog.push(`🐾⚔️ **${h.activeToken.name}** di ${h.name} attacca automaticamente infliggendo **${tokDmg} danni**!`);
                         }
@@ -14703,6 +15018,10 @@
                 let tDmg = (tok.dmg || 4) + (extraSwarmBonus || 0);
                 if (tgt.raceId === 'nano') tDmg = Math.max(1, tDmg - 2);
                 if (tgtSt.keywords.includes("Egida")) tDmg = Math.max(1, tDmg - 3);
+                if (typeof getHeroTalentBonuses === "function") {
+                    const tRed = getHeroTalentBonuses(tgt).dmgReduction || 0;
+                    if (tRed > 0) tDmg = Math.max(1, tDmg - tRed);
+                }
                 if (tgtSt.keywords.includes("Cautela")) tDmg = Math.max(1, Math.floor(tDmg / 2));
 
                 if (tgt.currentHP - tDmg <= 0 && tgt.activeToken) {
@@ -14836,6 +15155,14 @@
             if (targetStats.keywords.includes("Egida")) {
                 rawDmg = Math.max(1, rawDmg - 3);
                 wardNote = " ✨ [EGIDA -3 danni!]";
+            }
+
+            if (typeof getHeroTalentBonuses === "function") {
+                const tRedBoss = getHeroTalentBonuses(chosenTarget).dmgReduction || 0;
+                if (tRedBoss > 0) {
+                    rawDmg = Math.max(1, rawDmg - tRedBoss);
+                    wardNote += ` 🛡️ [Talento -${tRedBoss}]`;
+                }
             }
 
             let vigilanceNote = "";
@@ -15187,6 +15514,10 @@
             // NUOVA KEYWORD ESALTATO (EXALTED): +3 al D20 e +5 Danni se sei Solo o primo ad attaccare nel round!
             const exaltedActive = stats.keywords.includes("Esaltato") && (party.length <= 1 || (combatState.actedThisRound || []).length === 0);
             const exaltedRoll = exaltedActive ? 3 : 0;
+            const tBon = typeof getHeroTalentBonuses === "function" ? getHeroTalentBonuses(heroChar) : null;
+            const talentRollBonus = tBon
+                ? (actionStat === "str" ? (tBon.strRollBonus || 0) : (actionStat === "agi" ? (tBon.agiRollBonus || 0) : (tBon.magRollBonus || 0)))
+                : 0;
 
             // Scudo Sciame Ratti: se ci sono 2+ Ratti vivi, il Boss guadagna +2 CD!
             const ratShieldCount = (!targetTokenObj && Array.isArray(combatState.enemyTokens))
@@ -15196,18 +15527,24 @@
                 ? Math.max(14, combatState.dc - 4)
                 : (combatState.dc + (ratShieldCount >= 2 ? 2 : 0));
 
-            const total = rawD20 + baseStatVal + humanBonus + firstStrikeRollBonus + treasureBonus + growthBonus + exaltedRoll;
+            const total = rawD20 + baseStatVal + humanBonus + firstStrikeRollBonus + treasureBonus + growthBonus + exaltedRoll + talentRollBonus;
 
             let breakdownParts = [`Dado (${rawD20})`, `${actionStat.toUpperCase()} (${baseStatVal})`];
             if (humanBonus) breakdownParts.push(`Umano (+1)`);
             if (firstStrikeRollBonus) breakdownParts.push(`Att.Imp (+2)`);
             if (exaltedRoll) breakdownParts.push(`Esaltato (+3)`);
+            if (talentRollBonus) breakdownParts.push(`Talento (+${talentRollBonus})`);
             if (treasureBonus) breakdownParts.push(`Tesoro (+5)`);
             if (growthBonus) breakdownParts.push(`Crescita (+6)`);
             const formulaStr = `${breakdownParts.join("+")} = ${total}`;
 
             const targetName = targetTokenObj ? ("Pedina " + targetTokenObj.name) : combatState.name;
-            const isCrit = rawD20 === 20;
+            const critMin = (tBon && (
+                (actionStat === "str" && tBon.strCrit19) ||
+                (actionStat === "agi" && tBon.agiCrit19) ||
+                (actionStat === "mag" && tBon.magCrit19)
+            )) ? 19 : 20;
+            const isCrit = rawD20 >= critMin;
             const isFumble = rawD20 === 1 && !treasureBonus;
             const hit = isCrit || (!isFumble && total >= effectiveDC);
 
@@ -15215,8 +15552,12 @@
                 return { hit: false, isCrit: false, isFumble: isFumble, dmg: 0, poisonAdded: 0, hasCleave: false, hasProliferate: false, text: `❌ ${isSecondStrike ? "[2° Colpo Doppio Attacco] " : ""}${heroChar.name} manca **${targetName}** [${formulaStr} vs CD ${effectiveDC}${ratShieldCount >= 2 ? " • 🐀+2 Scudo Ratti" : ""}]!` };
             }
 
-            let dmg = Math.max(5, Math.round(baseStatVal * 0.55) + Math.floor(rawD20 / 4)) + (treasureBonus ? 8 : 0) + (growthBonus ? 8 : 0) + (exaltedActive ? 5 : 0);
+            const talentDmgExtra = tBon
+                ? (actionStat === "str" ? (tBon.strDmgBonus || 0) : (actionStat === "agi" ? (tBon.agiDmgBonus || 0) : (tBon.magDmgBonus || 0))) + (isCrit ? (tBon.critDmgBonus || 0) : 0)
+                : 0;
+            let dmg = Math.max(5, Math.round(baseStatVal * 0.55) + Math.floor(rawD20 / 4)) + (treasureBonus ? 8 : 0) + (growthBonus ? 8 : 0) + (exaltedActive ? 5 : 0) + talentDmgExtra;
             let kwNotes = [];
+            if (talentDmgExtra > 0) kwNotes.push(`✨ Talento +${talentDmgExtra}`);
 
             if (exaltedActive) kwNotes.push("☀️ Esaltato +5");
             if (stats.keywords.includes("Attacco Improvviso")) {
@@ -15338,6 +15679,21 @@
                     const healL = outcome.isCrit ? 5 : 2;
                     newHero.currentHP = Math.min(stats.maxHP, newHero.currentHP + healL);
                     turnLog.unshift(`🩸 Legame Vitale cura ${newHero.name} di +${healL} PV!`);
+                }
+                if (typeof getHeroTalentBonuses === "function") {
+                    const hitTBon = getHeroTalentBonuses(newHero);
+                    if (actionStat === "mag" && hitTBon.magHitHeal > 0) {
+                        newHero.currentHP = Math.min(stats.maxHP, newHero.currentHP + hitTBon.magHitHeal);
+                        turnLog.unshift(`💚 Grazia del Saggio cura ${newHero.name} di +${hitTBon.magHitHeal} PV!`);
+                    }
+                    if (actionStat === "agi" && hitTBon.extraPoisonOnAgi > 0 && !targetTok) {
+                        newPoison += hitTBon.extraPoisonOnAgi;
+                    }
+                    const stolenGold = (hitTBon.goldOnAnyHit || 0) + (actionStat === "agi" ? (hitTBon.goldOnAgiHit || 0) : 0) + (outcome.isCrit ? (hitTBon.goldOnCrit || 0) : 0);
+                    if (stolenGold > 0) {
+                        newHero.gold = (newHero.gold || 0) + stolenGold;
+                        turnLog.unshift(`🪙 Mani Leste: ${newHero.name} sottrae +${stolenGold} Monete d'Oro!`);
+                    }
                 }
                 if (newHero.activeAura && newHero.activeAura.id === "curiosity_aura") {
                     const mainC = (newHero.manaIdentity && newHero.manaIdentity[0]) ? newHero.manaIdentity[0] : "U";
@@ -18276,6 +18632,22 @@
                                         {Object.keys(STORY_FLAG_LABELS).filter(fk => storyFlags && storyFlags[fk]).length} FLAG
                                     </span>
                                 </button>
+                                <button
+                                    onClick={() => { setShowCampfireModal(false); setShowTalentsModal(true); }}
+                                    className="w-full bg-gradient-to-r from-amber-950 via-orange-950 to-indigo-950 hover:from-amber-900 hover:to-indigo-900 border-2 border-amber-300 p-3 rounded-xl text-left flex items-center justify-between active:scale-95 shadow-lg"
+                                >
+                                    <div>
+                                        <p className="text-amber-300 font-black text-xs">
+                                            ✨ Albero dei Talenti della Scintilla (4 Rami × 6 Livelli)
+                                        </p>
+                                        <p className="text-amber-100/80 text-[10px]">
+                                            Scegli il tuo percorso a bivi stile Diablo e completa un ramo al 100% per il Superbonus!
+                                        </p>
+                                    </div>
+                                    <span className="bg-amber-300 text-black text-[10px] font-black px-2 py-1 rounded-full shrink-0">
+                                        {Math.max(0, getHeroTotalSparkPoints(character) - getHeroSpentSparkPoints(character))} PT
+                                    </span>
+                                </button>
                             </div>
                         </div>,
                         () => setShowCampfireModal(false),
@@ -19031,6 +19403,224 @@
                             );
                         })(),
                         () => setShowChroniclesModal(false),
+                        false
+                    )}
+
+                    {/* MODALE ALBERO DEI TALENTI DELLA SCINTILLA (4 RAMI x 6 LIVELLI STILE DIABLO) */}
+                    {showTalentsModal && character && renderDedicatedModal(
+                        (() => {
+                            const br = SPARK_TALENT_BRANCHES[activeTalentBranch] || SPARK_TALENT_BRANCHES.martial;
+                            const tMap = character.sparkTalents || {};
+                            const totalPts = getHeroTotalSparkPoints(character);
+                            const spentPts = getHeroSpentSparkPoints(character);
+                            const availPts = Math.max(0, totalPts - spentPts);
+                            const branchSpent = getBranchSpentPoints(character, br.id);
+                            const isBranchMaxed = branchSpent >= br.maxBranchPts;
+
+                            const renderTalentNodeCard = (nodeObj, wide) => {
+                                const curRank = tMap[nodeObj.id] || 0;
+                                const unlocked = isTalentNodeUnlocked(character, nodeObj);
+                                const isMax = curRank >= nodeObj.maxRank;
+                                const canBuy = unlocked && !isMax && availPts > 0;
+                                return (
+                                    <button
+                                        onClick={() => investSparkTalentPoint(nodeObj)}
+                                        className={`text-left rounded-xl border-2 p-2.5 transition-all relative ${wide ? "w-full max-w-sm mx-auto" : "w-full"} ${
+                                            isMax
+                                                ? "bg-amber-950/85 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.55)]"
+                                                : (canBuy
+                                                    ? "bg-slate-900/95 border-cyan-400 hover:bg-indigo-950 shadow-lg active:scale-95"
+                                                    : (unlocked
+                                                        ? "bg-gray-900/85 border-gray-600 opacity-90"
+                                                        : "bg-black/65 border-gray-800 opacity-50"))
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-1.5 mb-1">
+                                            <span className="text-xs font-black text-white leading-tight">
+                                                {nodeObj.icon} {nodeObj.name}
+                                            </span>
+                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${
+                                                isMax
+                                                    ? "bg-amber-400 text-black"
+                                                    : (curRank > 0 ? "bg-cyan-500 text-black" : (unlocked ? "bg-gray-800 text-amber-200 border border-amber-500/60" : "bg-gray-950 text-gray-500"))
+                                            }`}>
+                                                {unlocked ? (curRank + "/" + nodeObj.maxRank) : "🔒"}
+                                            </span>
+                                        </div>
+                                        <p className="text-[10px] text-gray-300 leading-snug">{nodeObj.desc}</p>
+                                        {canBuy && (
+                                            <span className="inline-block mt-1 text-[9px] font-black text-cyan-300 uppercase">
+                                                + Investi 1 Punto
+                                            </span>
+                                        )}
+                                    </button>
+                                );
+                            };
+
+                            const rRoot = tMap[br.nodes.root.id] || 0;
+                            const rL2 = tMap[br.nodes.l2.id] || 0;
+                            const rR2 = tMap[br.nodes.r2.id] || 0;
+                            const rL3 = tMap[br.nodes.l3.id] || 0;
+                            const rR3 = tMap[br.nodes.r3.id] || 0;
+                            const rL4 = tMap[br.nodes.l4.id] || 0;
+                            const rR4 = tMap[br.nodes.r4.id] || 0;
+                            const rL5 = tMap[br.nodes.l5.id] || 0;
+                            const rR5 = tMap[br.nodes.r5.id] || 0;
+
+                            return (
+                                <div className={`bg-gradient-to-b ${br.accentBg} border-4 ${br.accentBorder} rounded-2xl p-3 sm:p-4 text-white space-y-3 shadow-2xl`}>
+                                    {/* INTESTAZIONE + PUNTI DISPONIBILI */}
+                                    <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
+                                        <div className="min-w-0">
+                                            <h3 className="text-sm sm:text-base font-rpg-title font-black text-amber-300 truncate">
+                                                ✨ Albero dei Talenti — {character.name}
+                                            </h3>
+                                            <p className="text-[11px] text-gray-300">
+                                                Punti Scintilla disponibili: <b className="text-amber-300 text-sm">{availPts}</b> <span className="text-gray-400">(Spesi {spentPts}/{totalPts})</span>
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <button
+                                                onClick={resetHeroSparkTalents}
+                                                className="bg-gray-900 hover:bg-gray-800 border border-amber-500/70 text-amber-200 font-black text-[10px] px-2.5 py-1.5 rounded-lg"
+                                                title="Azzera tutti i talenti di questo eroe"
+                                            >
+                                                🔄 Azzera (50🪙)
+                                            </button>
+                                            <button onClick={() => setShowTalentsModal(false)} className="bg-red-900 hover:bg-red-700 text-white font-black text-xs px-3 py-1.5 rounded-lg">
+                                                ✕
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* SELETTORE EROE DEL PARTY */}
+                                    {party.length > 1 && (
+                                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                                            <span className="text-[10px] font-black text-amber-300 uppercase shrink-0">Eroe:</span>
+                                            {party.map(h => {
+                                                const hAvail = Math.max(0, getHeroTotalSparkPoints(h) - getHeroSpentSparkPoints(h));
+                                                return (
+                                                    <button
+                                                        key={h.id}
+                                                        onClick={() => setCharacter(h)}
+                                                        className={`px-2.5 py-1 rounded-lg text-xs font-black shrink-0 border ${character.id === h.id ? "bg-amber-400 text-black border-white" : "bg-gray-900 text-gray-300 border-gray-700"}`}
+                                                    >
+                                                        🛡️ {h.name} {hAvail > 0 ? ("(+" + hAvail + "✨)") : ""}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+
+                                    {/* TAB DEI 4 RAMI */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                        {["martial", "arcane", "warden", "shadow"].map(bKey => {
+                                            const bObj = SPARK_TALENT_BRANCHES[bKey];
+                                            const bPts = getBranchSpentPoints(character, bKey);
+                                            const isSel = activeTalentBranch === bKey;
+                                            return (
+                                                <button
+                                                    key={bKey}
+                                                    onClick={() => setActiveTalentBranch(bKey)}
+                                                    className={`py-2 px-1.5 rounded-xl text-[11px] font-black border transition-all text-center ${
+                                                        isSel ? "bg-amber-400 text-black border-white shadow" : "bg-black/50 text-gray-200 border-gray-700 hover:border-amber-400"
+                                                    }`}
+                                                >
+                                                    <span className="block truncate">{bObj.icon} {bObj.name}</span>
+                                                    <span className={`text-[9px] font-black ${isSel ? "text-black/80" : (bPts >= bObj.maxBranchPts ? "text-amber-300" : "text-gray-400")}`}>
+                                                        {bPts >= bObj.maxBranchPts ? "👑 15/15 MAX" : (bPts + "/" + bObj.maxBranchPts + " pt")}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* GRAFO VISUALE AD ALBERO A 6 LIVELLI STILE DIABLO */}
+                                    <div className="bg-black/45 border border-white/10 rounded-2xl p-3 space-y-1 max-h-[58vh] overflow-y-auto">
+                                        {/* LIVELLO 1: RADICE */}
+                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 1 — Radice</p>
+                                        {renderTalentNodeCard(br.nodes.root, true)}
+
+                                        {/* BIVIO 1 -> 2 */}
+                                        <div className="grid grid-cols-2 max-w-md mx-auto h-5 items-center">
+                                            <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rRoot >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                            <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rRoot >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                        </div>
+
+                                        {/* LIVELLO 2 */}
+                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 2 — Prima Scelta</p>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {renderTalentNodeCard(br.nodes.l2, false)}
+                                            {renderTalentNodeCard(br.nodes.r2, false)}
+                                        </div>
+
+                                        {/* CONNETTORI 2 -> 3 */}
+                                        <div className="grid grid-cols-2 gap-2 h-4">
+                                            <div className={`w-0.5 h-full mx-auto ${rL2 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                            <div className={`w-0.5 h-full mx-auto ${rR2 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                        </div>
+
+                                        {/* LIVELLO 3 */}
+                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 3 — Specializzazione</p>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {renderTalentNodeCard(br.nodes.l3, false)}
+                                            {renderTalentNodeCard(br.nodes.r3, false)}
+                                        </div>
+
+                                        {/* CONNETTORI 3 -> 4 */}
+                                        <div className="grid grid-cols-2 gap-2 h-4">
+                                            <div className={`w-0.5 h-full mx-auto ${rL3 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                            <div className={`w-0.5 h-full mx-auto ${rR3 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                        </div>
+
+                                        {/* LIVELLO 4 */}
+                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 4 — Potenziamento</p>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {renderTalentNodeCard(br.nodes.l4, false)}
+                                            {renderTalentNodeCard(br.nodes.r4, false)}
+                                        </div>
+
+                                        {/* CONNETTORI 4 -> 5 */}
+                                        <div className="grid grid-cols-2 gap-2 h-4">
+                                            <div className={`w-0.5 h-full mx-auto ${rL4 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                            <div className={`w-0.5 h-full mx-auto ${rR4 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                        </div>
+
+                                        {/* LIVELLO 5 */}
+                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 5 — Maestria Avanzata</p>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {renderTalentNodeCard(br.nodes.l5, false)}
+                                            {renderTalentNodeCard(br.nodes.r5, false)}
+                                        </div>
+
+                                        {/* CONNETTORE CONVERGENTE 5 -> 6 */}
+                                        <div className="grid grid-cols-2 max-w-md mx-auto h-5 items-center">
+                                            <div className={`h-full border-r border-b rounded-br-lg mx-auto w-1/2 translate-x-1/2 ${rL5 >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                            <div className={`h-full border-l border-b rounded-bl-lg mx-auto w-1/2 -translate-x-1/2 ${rR5 >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                        </div>
+
+                                        {/* LIVELLO 6: APICE */}
+                                        <p className="text-[9px] font-black uppercase text-center text-amber-300 tracking-widest">Livello 6 — Apice del Ramo</p>
+                                        {renderTalentNodeCard(br.nodes.apex, true)}
+
+                                        {/* BOX SUPERBONUS COMPLETAMENTO 100% (15/15 PT) */}
+                                        <div className={`mt-3 rounded-xl border-2 p-3 text-center transition-all ${
+                                            isBranchMaxed
+                                                ? "bg-gradient-to-r from-amber-600/40 via-yellow-500/30 to-amber-600/40 border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.65)]"
+                                                : "bg-gray-950/80 border-dashed border-gray-600"
+                                        }`}>
+                                            <p className={`text-xs font-black uppercase ${isBranchMaxed ? "text-amber-300" : "text-gray-400"}`}>
+                                                {isBranchMaxed ? ("✅ ATTIVO — " + br.superBonusTitle) : ("🔒 " + br.superBonusTitle + " (" + branchSpent + "/" + br.maxBranchPts + " pt)")}
+                                            </p>
+                                            <p className={`text-[11px] mt-0.5 font-bold ${isBranchMaxed ? "text-white" : "text-gray-400"}`}>
+                                                {br.superBonusDesc}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        () => setShowTalentsModal(false),
                         false
                     )}
 
@@ -21791,15 +22381,20 @@
                             <button onClick={() => navigate('home')} className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-2 rounded font-bold shadow text-sm">⬅ Home</button>
                             <button onClick={() => setRpgView("create")} className="bg-purple-800 hover:bg-purple-700 text-white px-3 py-2 rounded font-bold shadow text-sm">👥 Party ({party.length})</button>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                             <label className="bg-purple-700 hover:bg-purple-600 text-white font-bold px-3 py-2 rounded shadow cursor-pointer text-sm flex items-center gap-1">
                                 🖼️ Foto
                                 <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e, true)} className="hidden" />
                             </label>
+                            <button
+                                onClick={() => { setRpgView("story"); setShowTalentsModal(true); }}
+                                className="bg-amber-500 hover:bg-amber-400 text-black font-black px-3 py-2 rounded shadow text-sm"
+                            >
+                                ✨ Talenti ({Math.max(0, getHeroTotalSparkPoints(character) - getHeroSpentSparkPoints(character))})
+                            </button>
                             <button onClick={() => window.print()} className="bg-blue-600 hover:bg-blue-500 text-white font-black px-4 py-2 rounded shadow text-sm">🖨️ Stampa A4</button>
                             <button onClick={deleteCharacter} className="bg-red-800 hover:bg-red-700 text-white font-bold px-3 py-2 rounded shadow text-sm" title="Elimina Eroe">✖</button>
                         </div>
-                    </div>
 
                     {party.length > 1 && (
                         <div className="no-print bg-gray-800 border border-gray-600 rounded-xl p-2.5 mb-4 flex items-center gap-2 overflow-x-auto">
@@ -21916,6 +22511,15 @@
                                     📜 Destino: {Object.keys(STORY_FLAG_LABELS).filter(fk => storyFlags[fk]).map(fk => STORY_FLAG_LABELS[fk].icon + " " + STORY_FLAG_LABELS[fk].title).join(" • ")}
                                 </p>
                             )}
+                            {character.sparkTalents && getHeroSpentSparkPoints(character) > 0 && (() => {
+                                const tInfo = getHeroTalentBonuses(character);
+                                return (
+                                    <p className="font-black text-indigo-950 text-[10px] border-t border-gray-300 pt-0.5">
+                                        ✨ Scintilla ({getHeroSpentSparkPoints(character)}/{getHeroTotalSparkPoints(character)} pt): ⚔️{getBranchSpentPoints(character, "martial")}/15 • 🔮{getBranchSpentPoints(character, "arcane")}/15 • 🛡️{getBranchSpentPoints(character, "warden")}/15 • 🗡️{getBranchSpentPoints(character, "shadow")}/15
+                                        {tInfo.completedBranches.length > 0 ? (" — " + tInfo.completedBranches.join(" • ")) : ""}
+                                    </p>
+                                );
+                            })()}
                         </div>
 
                         <div className="bg-white/80 p-2.5 rounded-xl border-2 border-gray-800 space-y-1">
