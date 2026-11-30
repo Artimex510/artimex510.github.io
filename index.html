@@ -8168,6 +8168,394 @@
         };
 
         // ============================================================================
+        // --- MAPPA INTERATTIVA A 2 STRATI (DOMINARIA & MULTIVERSO + FOG OF WAR)   ---
+        // ============================================================================
+        const [showWorldMapModal, setShowWorldMapModal] = useState(false);
+        const [worldMapTab, setWorldMapTab] = useState("dominaria"); // "dominaria" | "multiverse"
+        const [zoomedMapRegionId, setZoomedMapRegionId] = useState(null);
+        const [masterRevealMap, setMasterRevealMap] = useState(false);
+
+        const [discoveredNodes, setDiscoveredNodes] = useState(() => {
+            try {
+                const raw = JSON.parse(localStorage.getItem("rpg_discovered_nodes") || "[]");
+                if (Array.isArray(raw) && raw.length > 0) return raw;
+            } catch (e) {}
+            return ["start"];
+        });
+
+        // Registra in automatico ogni nodo visitato (e recupera quelli già presenti nei vecchi salvataggi!)
+        useEffect(() => {
+            if (!character) return;
+            const curN = character.currentNode || "start";
+            let next = discoveredNodes.slice();
+            let changed = false;
+            const addIfNew = (nid) => {
+                if (nid && next.indexOf(nid) === -1) { next.push(nid); changed = true; }
+            };
+            addIfNew("start");
+            addIfNew(curN);
+            if (Array.isArray(character.visitedNodes)) {
+                character.visitedNodes.forEach(tr => {
+                    String(tr || "").split("->").forEach(part => { if (part) addIfNew(part); });
+                });
+            }
+            if (Array.isArray(character.completedArcs)) {
+                character.completedArcs.forEach(arcKey => addIfNew(arcKey));
+            }
+            if (changed) {
+                setDiscoveredNodes(next);
+                try { localStorage.setItem("rpg_discovered_nodes", JSON.stringify(next)); } catch (e) {}
+            }
+        }, [character ? character.currentNode : null, character && character.visitedNodes ? character.visitedNodes.length : 0]);
+
+        const WORLD_MAP_REGIONS = {
+            // ======================== DOMINARIA (12 REGIONI) ========================
+            benalia: {
+                id: "benalia", map: "dominaria", name: "Nuova Benalia", icon: "☀️", actLabel: "Atto I",
+                x: 24, y: 72, zoomImg: "./map_benalia.png", fallbackBg: "./bg_benalia.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "start", label: "Locanda del Calice", icon: "🍺", x: 50, y: 84 },
+                    { nodeId: "benalia_undercity", label: "Bassifondi & Fblthp", icon: "🕳️", x: 24, y: 68 },
+                    { nodeId: "benalia_square", label: "Piazza d'Armi", icon: "🛡️", x: 52, y: 54 },
+                    { nodeId: "benalia_merchant_bazaar", label: "Bazar Mercanti", icon: "🛒", x: 76, y: 56 },
+                    { nodeId: "benalia_cathedral_serra", label: "Cattedrale di Serra", icon: "⛪", x: 26, y: 34 },
+                    { nodeId: "thran_aqueduct_chronomancy", label: "Acquedotto & Teferi", icon: "⏳", x: 74, y: 32 },
+                    { nodeId: "teferi_blessing_sanctum", label: "Santuario Temporale", icon: "✨", x: 50, y: 16 }
+                ]
+            },
+            keld: {
+                id: "keld", map: "dominaria", name: "Montagne di Keld", icon: "⛰️", actLabel: "Atto I",
+                x: 22, y: 49, zoomImg: "./map_keld.png", fallbackBg: "./bg_keld.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "keld_border_outpost", label: "Forte di Confine", icon: "🏰", x: 48, y: 82 },
+                    { nodeId: "keld_canyon_entry", label: "Canyon dei Goblin", icon: "👺", x: 30, y: 62 },
+                    { nodeId: "keld_necropolis_heroes", label: "Necropoli (Maraxus)", icon: "🪓", x: 68, y: 50 },
+                    { nodeId: "jaya_squee_camp", label: "Campo Jaya & Squee", icon: "🔥", x: 35, y: 32 },
+                    { nodeId: "keld_summit_pass", label: "Valico Cinque Venti", icon: "💨", x: 56, y: 16 }
+                ]
+            },
+            crossroads: {
+                id: "crossroads", map: "dominaria", name: "Crocevia Continenti", icon: "🧭", actLabel: "Hub Atto II",
+                x: 50, y: 41, zoomImg: "./map_crossroads.png", fallbackBg: "./bg_crossroads.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "crossroads_wilds", label: "Hub Centrale Dominaria", icon: "🌍", x: 50, y: 50 }
+                ]
+            },
+            llanowar: {
+                id: "llanowar", map: "dominaria", name: "Llanowar & Argoth", icon: "🌳", actLabel: "Atto II",
+                x: 27, y: 27, zoomImg: "./map_llanowar.png", fallbackBg: "./bg_llanowar.png",
+                arcCheck: "llanowar_entry",
+                subNodes: [
+                    { nodeId: "llanowar_entry", label: "Villaggio di Radha", icon: "🧝", x: 50, y: 84 },
+                    { nodeId: "llanowar_elf_bazaar", label: "Albero-Mercato", icon: "🛒", x: 75, y: 74 },
+                    { nodeId: "llanowar_freyalise_monument", label: "Monolito Freyalise", icon: "🌱", x: 72, y: 58 },
+                    { nodeId: "llanowar_goyf_nest", label: "Valle del Tarmogoyf", icon: "🦴", x: 26, y: 52 },
+                    { nodeId: "yavimaya_cradle_gaea", label: "Culla di Gea", icon: "🌳", x: 74, y: 34 },
+                    { nodeId: "llanowar_multani_shrine", label: "Santuario Multani", icon: "👑", x: 54, y: 24 },
+                    { nodeId: "argoth_time_portal", label: "Portale di Argoth", icon: "🌺", x: 26, y: 28 },
+                    { nodeId: "lotus_gauntlet_1", label: "Dungeon Black Lotus", icon: "⚔️", x: 22, y: 14 }
+                ]
+            },
+            iceage: {
+                id: "iceage", map: "dominaria", name: "Terisiare (Ghiacci)", icon: "❄️", actLabel: "Atto II",
+                x: 19, y: 12, zoomImg: "./map_iceage.png", fallbackBg: "./bg_iceage.png",
+                arcCheck: "iceage_kjeldor_gates",
+                subNodes: [
+                    { nodeId: "iceage_kjeldor_gates", label: "Mura di Kjeldor", icon: "❄️", x: 48, y: 82 },
+                    { nodeId: "iceage_kjeldor_bazaar", label: "Mercato Invernale", icon: "🛒", x: 74, y: 68 },
+                    { nodeId: "iceage_karplusan_peaks", label: "Picchi Karplusan", icon: "🔥", x: 28, y: 58 },
+                    { nodeId: "iceage_zur_spire", label: "Guglia di Zur", icon: "🔮", x: 66, y: 42 },
+                    { nodeId: "iceage_tresserhorn_bridge", label: "Lord Tresserhorn", icon: "🧟", x: 34, y: 30 },
+                    { nodeId: "iceage_lim_dul_citadel", label: "Cittadella Lim-Dûl", icon: "💀", x: 54, y: 16 }
+                ]
+            },
+            tolaria: {
+                id: "tolaria", map: "dominaria", name: "Tolaria & Rath", icon: "💧", actLabel: "Atto II",
+                x: 51, y: 9, zoomImg: "./map_tolaria.png", fallbackBg: "./bg_tolaria.png",
+                arcCheck: "tolaria_gates",
+                subNodes: [
+                    { nodeId: "tolaria_gates", label: "Moli dell'Accademia", icon: "⚓", x: 50, y: 84 },
+                    { nodeId: "tolaria_quartermaster_shop", label: "Emporio Arcano", icon: "🛒", x: 25, y: 68 },
+                    { nodeId: "tolaria_student_courtyard", label: "Chiostro Temporale", icon: "⏳", x: 52, y: 56 },
+                    { nodeId: "tolaria_morphling_lab", label: "Lab. Morphling", icon: "🧪", x: 76, y: 62 },
+                    { nodeId: "tolaria_chrono_maze", label: "Biblioteca Crono", icon: "📚", x: 26, y: 38 },
+                    { nodeId: "rath_skyshroud_drop", label: "Portale di Rath", icon: "🚢", x: 76, y: 36 },
+                    { nodeId: "rath_volrath_throne", label: "Trono di Volrath", icon: "👑", x: 74, y: 20 },
+                    { nodeId: "tolaria_queen_lair", label: "Nucleo (Sliver Queen)", icon: "👾", x: 48, y: 16 }
+                ]
+            },
+            jamuraa: {
+                id: "jamuraa", map: "dominaria", name: "Jamuraa & Zhalfir", icon: "🏜️", actLabel: "Atto II",
+                x: 78, y: 53, zoomImg: "./map_jamuraa.png", fallbackBg: "./bg_jamuraa.png",
+                arcCheck: "jamuraa_zhalfir_shore",
+                subNodes: [
+                    { nodeId: "jamuraa_zhalfir_shore", label: "Coste di Zhalfir", icon: "🏖️", x: 46, y: 82 },
+                    { nodeId: "jamuraa_suqata_bazaar", label: "Bazar di Suq'Ata", icon: "🛒", x: 72, y: 66 },
+                    { nodeId: "jamuraa_efrava_jungle", label: "Giungla di Efrava", icon: "🐯", x: 30, y: 56 },
+                    { nodeId: "jamuraa_jolrael_savanna", label: "Savana di Jolrael", icon: "🦁", x: 64, y: 40 },
+                    { nodeId: "jamuraa_kaervek_tower", label: "Torre di Kaervek", icon: "🔥", x: 48, y: 18 }
+                ]
+            },
+            urborg: {
+                id: "urborg", map: "dominaria", name: "Paludi di Urborg", icon: "💀", actLabel: "Atto II",
+                x: 74, y: 73, zoomImg: "./map_urborg.png", fallbackBg: "./bg_urborg.png",
+                arcCheck: "urborg_entry",
+                subNodes: [
+                    { nodeId: "urborg_entry", label: "Altare di Braids", icon: "💀", x: 26, y: 78 },
+                    { nodeId: "urborg_juzam_bog", label: "Fossa Juzám Djinn", icon: "👹", x: 24, y: 56 },
+                    { nodeId: "urborg_sengir_castle", label: "Castello Sengir", icon: "🧛", x: 76, y: 68 },
+                    { nodeId: "urborg_yawgmoth_tomb", label: "Tomba di Yawgmoth", icon: "🌑", x: 50, y: 48 },
+                    { nodeId: "liliana_urborg_meeting", label: "Mausoleo Liliana", icon: "⛓️", x: 30, y: 34 },
+                    { nodeId: "otaria_port_cephalid", label: "Porto di Otaria", icon: "⛵", x: 74, y: 32 },
+                    { nodeId: "otaria_cabal_arena", label: "Colosseo di Otaria", icon: "🏟️", x: 52, y: 16 }
+                ]
+            },
+            otaria: {
+                id: "otaria", map: "dominaria", name: "Arena di Otaria", icon: "🏟️", actLabel: "Atto II",
+                x: 86, y: 86, zoomImg: "./map_urborg.png", fallbackBg: "./bg_otaria.png",
+                arcCheck: "urborg_entry",
+                subNodes: [
+                    { nodeId: "otaria_port_cephalid", label: "Città della Cabala", icon: "⛵", x: 50, y: 82 },
+                    { nodeId: "otaria_cabal_bazaar", label: "Mercato Cabala", icon: "🛒", x: 74, y: 68 },
+                    { nodeId: "otaria_chainer_torment", label: "Arena di Chainer", icon: "👻", x: 28, y: 60 },
+                    { nodeId: "otaria_krosa_kamahl", label: "Foresta di Krosa", icon: "🌲", x: 68, y: 46 },
+                    { nodeId: "otaria_topos_desert", label: "Deserto di Ixidor", icon: "🏜️", x: 32, y: 36 },
+                    { nodeId: "otaria_cabal_arena", label: "Colosseo (Phage/Akroma)", icon: "👑", x: 50, y: 16 }
+                ]
+            },
+            koilos: {
+                id: "koilos", map: "dominaria", name: "Grotte di Koilos", icon: "🏛️", actLabel: "Atto III",
+                x: 66, y: 35, zoomImg: "./map_koilos.png", fallbackBg: "./bg_koilos.png",
+                arcCheck: "koilos_gates",
+                subNodes: [
+                    { nodeId: "koilos_gates", label: "Cancelli Thran", icon: "🚪", x: 50, y: 82 },
+                    { nodeId: "koilos_halcyon_ruins", label: "Rovine di Halcyon", icon: "💎", x: 32, y: 64 },
+                    { nodeId: "koilos_thran_bazaar", label: "Campo Archeologi", icon: "🛒", x: 74, y: 62 },
+                    { nodeId: "koilos_gix_caverns", label: "Caverna di Gix", icon: "👹", x: 46, y: 44 },
+                    { nodeId: "koilos_kaldra_sanctum_1", label: "Santuari di Kaldra", icon: "⚔️", x: 66, y: 30 },
+                    { nodeId: "koilos_kaldra_chamber", label: "Nucleo di Karn", icon: "🤖", x: 48, y: 16 }
+                ]
+            },
+            mirrodin: {
+                id: "mirrodin", map: "dominaria", name: "Vortice Mirrodin", icon: "⚙️", actLabel: "Speciale",
+                x: 86, y: 30, zoomImg: "./map_mirrodin.png", fallbackBg: "./bg_mirrodin.png",
+                arcCheck: "mirrodin_glimmervoid_entry",
+                subNodes: [
+                    { nodeId: "mirrodin_glimmervoid_entry", label: "Campi di Rasoi", icon: "⚔️", x: 48, y: 82 },
+                    { nodeId: "mirrodin_synod_bazaar", label: "Bazar Lumengrid", icon: "🛒", x: 72, y: 66 },
+                    { nodeId: "mirrodin_kuldotha_furnace", label: "Fornace Kuldotha", icon: "🔥", x: 26, y: 54 },
+                    { nodeId: "mirrodin_tangle_glissa", label: "Groviglio di Rame", icon: "🌿", x: 74, y: 46 },
+                    { nodeId: "mirrodin_phyrexian_oil_sphere", label: "Sfera Mycosynth", icon: "☣️", x: 48, y: 34 },
+                    { nodeId: "mirrodin_panopticon_ascent", label: "Panopticon (Memnarch)", icon: "🦀", x: 50, y: 16 }
+                ]
+            },
+            shiv: {
+                id: "shiv", map: "dominaria", name: "Vulcani di Shiv", icon: "🌋", actLabel: "Atto IV",
+                x: 80, y: 16, zoomImg: "./map_shiv.png", fallbackBg: "./bg_shiv.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "shiv_landing_bay", label: "Coste d'Ossidiana", icon: "🌋", x: 50, y: 82 },
+                    { nodeId: "shiv_mana_rig_bazaar", label: "Fonderia di Mana", icon: "🛒", x: 28, y: 66 },
+                    { nodeId: "shiv_viashino_canyon", label: "Canyon Viashino", icon: "🦎", x: 70, y: 58 },
+                    { nodeId: "shiv_ascent", label: "Bivio della Caldera", icon: "🔥", x: 50, y: 44 },
+                    { nodeId: "shiv_darigaaz_caldera", label: "Caldera Darigaaz", icon: "🐉", x: 26, y: 30 },
+                    { nodeId: "shiv_dragon_throne", label: "Drago di Shiv", icon: "👑", x: 72, y: 28 },
+                    { nodeId: "obelisk_spark_trial", label: "Obelisco Scintilla", icon: "✨", x: 50, y: 14 }
+                ]
+            },
+
+            // ======================== MULTIVERSO (13 PIANI) ========================
+            nexus: {
+                id: "nexus", map: "multiverse", name: "Nexus Planeswalker", icon: "🌌", actLabel: "Hub Planare",
+                x: 51, y: 43, zoomImg: "./map_nexus.png", fallbackBg: "./bg_nexus.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "planeswalker_nexus", label: "La Cieca Eternità", icon: "🌌", x: 50, y: 36 },
+                    { nodeId: "omenpath_nexus", label: "Sentieri dei Presagi (Atto VI)", icon: "🌀", x: 50, y: 68 }
+                ]
+            },
+            dark_depths: {
+                id: "dark_depths", map: "multiverse", name: "Dark Depths", icon: "❄️", actLabel: "Super-Boss",
+                x: 34, y: 43, zoomImg: "./map_dark_depths.png", fallbackBg: "./bg_nexus.png",
+                arcCheck: "dark_depths_entry",
+                subNodes: [
+                    { nodeId: "dark_depths_entry", label: "Ghiacciaio Marit Lage", icon: "❄️", x: 50, y: 50 }
+                ]
+            },
+            nghathrod: {
+                id: "nghathrod", map: "multiverse", name: "Vascello N'ghathrod", icon: "🐙", actLabel: "Speciale",
+                x: 68, y: 43, zoomImg: "./map_nghathrod.png", fallbackBg: "./bg_nexus.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "nghathrod_ghost_ship", label: "Ponte Fantasma", icon: "🚢", x: 46, y: 64 },
+                    { nodeId: "nghathrod_boss_duel", label: "Capitano N'ghathrod", icon: "🧠", x: 54, y: 32 }
+                ]
+            },
+            innistrad: {
+                id: "innistrad", map: "multiverse", name: "Innistrad", icon: "🦇", actLabel: "Piano I",
+                x: 17, y: 13, zoomImg: "./map_innistrad.png", fallbackBg: "./bg_innistrad.png",
+                arcCheck: "innistrad_ch1",
+                subNodes: [
+                    { nodeId: "innistrad_ch1", label: "Assedio di Thraben", icon: "🛡️", x: 50, y: 82 },
+                    { nodeId: "innistrad_havengul_docks", label: "Porti di Havengul", icon: "⚓", x: 26, y: 62 },
+                    { nodeId: "innistrad_krallenhorde_den", label: "Ulvenwald (Mannari)", icon: "🐺", x: 74, y: 58 },
+                    { nodeId: "innistrad_stensia_pass", label: "Passo di Stensia", icon: "🧛", x: 32, y: 40 },
+                    { nodeId: "innistrad_markov_manor", label: "Maniero Voldaren", icon: "🩸", x: 70, y: 34 },
+                    { nodeId: "innistrad_helvault_climax", label: "Helvault (Avacyn)", icon: "☀️", x: 50, y: 16 }
+                ]
+            },
+            ravnica: {
+                id: "ravnica", map: "multiverse", name: "Ravnica", icon: "🏛️", actLabel: "Piano II",
+                x: 83, y: 16, zoomImg: "./map_ravnica.png", fallbackBg: "./bg_ravnica.png",
+                arcCheck: "ravnica_ch1",
+                subNodes: [
+                    { nodeId: "ravnica_ch1", label: "Decimo Distretto", icon: "🏛️", x: 50, y: 84 },
+                    { nodeId: "ravnica_azorius_new_prahv", label: "Nuova Prahv (Azorius)", icon: "⚖️", x: 26, y: 68 },
+                    { nodeId: "ravnica_orzhov_vizkopa", label: "Basilica Vizkopa", icon: "👻", x: 74, y: 64 },
+                    { nodeId: "ravnica_izzet_nivix", label: "Torre Nivix (Izzet)", icon: "⚡", x: 30, y: 46 },
+                    { nodeId: "ravnica_rakdos_carnarium", label: "Carnarium di Rakdos", icon: "🔥", x: 72, y: 42 },
+                    { nodeId: "ravnica_vraska_sanctum", label: "Undercity (Vraska)", icon: "🐍", x: 34, y: 26 },
+                    { nodeId: "ravnica_supreme_verdict_climax", label: "Foro di Azor", icon: "👑", x: 54, y: 14 }
+                ]
+            },
+            kamigawa: {
+                id: "kamigawa", map: "multiverse", name: "Kamigawa", icon: "⛩️", actLabel: "Piano III",
+                x: 21, y: 31, zoomImg: "./map_kamigawa.png", fallbackBg: "./bg_kamigawa.png",
+                arcCheck: "kamigawa_ch1",
+                subNodes: [
+                    { nodeId: "kamigawa_ch1", label: "Tetti di Towashi", icon: "🥷", x: 50, y: 82 },
+                    { nodeId: "kamigawa_otawara_clouds", label: "Otawara Fluttuante", icon: "☁️", x: 26, y: 64 },
+                    { nodeId: "kamigawa_takenuma_swamp", label: "Paludi Takenuma", icon: "🐉", x: 74, y: 60 },
+                    { nodeId: "kamigawa_hidetsugu_trial", label: "Monte Sokenzan", icon: "👹", x: 30, y: 42 },
+                    { nodeId: "kamigawa_eiganjo_castle", label: "Castello Eiganjo", icon: "🏯", x: 70, y: 38 },
+                    { nodeId: "kamigawa_jin_gitaxias_lab", label: "Lab. Jin-Gitaxias", icon: "🧬", x: 32, y: 24 },
+                    { nodeId: "kamigawa_okagachi_climax", label: "Boseiju (O-Kagachi)", icon: "🌸", x: 54, y: 14 }
+                ]
+            },
+            zendikar: {
+                id: "zendikar", map: "multiverse", name: "Zendikar", icon: "💎", actLabel: "Piano IV",
+                x: 80, y: 34, zoomImg: "./map_zendikar.png", fallbackBg: "./bg_zendikar.png",
+                arcCheck: "zendikar_ch1",
+                subNodes: [
+                    { nodeId: "zendikar_ch1", label: "Porta del Mare", icon: "🌊", x: 50, y: 82 },
+                    { nodeId: "zendikar_tazeem_roil", label: "Edri di Tazeem", icon: "💎", x: 28, y: 64 },
+                    { nodeId: "zendikar_malakir_citadel", label: "Malakir (Kalitas)", icon: "🧛", x: 74, y: 58 },
+                    { nodeId: "zendikar_omnath_locus", label: "Murasa (Omnath)", icon: "🌪️", x: 30, y: 42 },
+                    { nodeId: "zendikar_valakut_pinnacle", label: "Valakut (Ob Nixilis)", icon: "😈", x: 70, y: 34 },
+                    { nodeId: "zendikar_kozilek_wastes", label: "Distese Kozilek", icon: "👁️", x: 34, y: 22 },
+                    { nodeId: "zendikar_ulamog_climax", label: "Occhio di Ugin", icon: "👾", x: 54, y: 14 }
+                ]
+            },
+            finale_bolas: {
+                id: "finale_bolas", map: "multiverse", name: "Cittadella di Bolas", icon: "🐉", actLabel: "Atto V Finale",
+                x: 50, y: 13, zoomImg: "./map_finale_bolas.png", fallbackBg: "./bg_finale_bolas.png",
+                arcCheck: null,
+                subNodes: [
+                    { nodeId: "finale_planar_bridge", label: "Ponte Planare", icon: "🌉", x: 50, y: 84 },
+                    { nodeId: "finale_tezzeret_nexus", label: "Nucleo Tezzeret", icon: "⚙️", x: 28, y: 68 },
+                    { nodeId: "finale_praetors_ambush", label: "Arena dei Pretori", icon: "🕷️", x: 72, y: 60 },
+                    { nodeId: "finale_elesh_norn_climax", label: "Basilica Elesh Norn", icon: "👑", x: 32, y: 42 },
+                    { nodeId: "finale_god_eternals_plaza", label: "Dei-Eterni Amonkhet", icon: "🪲", x: 70, y: 34 },
+                    { nodeId: "finale_realm_gate", label: "Trono Nicol Bolas", icon: "🐉", x: 50, y: 16 }
+                ]
+            },
+            theros: {
+                id: "theros", map: "multiverse", name: "Theros (Nyx)", icon: "🏛️", actLabel: "Atto VI",
+                x: 24, y: 57, zoomImg: "./map_theros.png", fallbackBg: "./bg_theros.png",
+                arcCheck: "theros_meletis_shore",
+                subNodes: [
+                    { nodeId: "theros_meletis_shore", label: "Coste di Meletis", icon: "🏛️", x: 50, y: 82 },
+                    { nodeId: "theros_meletis_bazaar", label: "Agorà (Mercato)", icon: "🛒", x: 28, y: 64 },
+                    { nodeId: "theros_setessa_hydra", label: "Setessa (Polukranos)", icon: "🐍", x: 74, y: 60 },
+                    { nodeId: "theros_erebos_throne", label: "Ade (Erebos)", icon: "💀", x: 28, y: 40 },
+                    { nodeId: "theros_velus_purphoros", label: "Fucina Purforos", icon: "🔥", x: 72, y: 36 },
+                    { nodeId: "theros_heliod_climax", label: "Olimpo di Heliod", icon: "☀️", x: 50, y: 16 }
+                ]
+            },
+            ixalan: {
+                id: "ixalan", map: "multiverse", name: "Ixalan & Caverne", icon: "🦖", actLabel: "Atto VI",
+                x: 79, y: 57, zoomImg: "./map_ixalan.png", fallbackBg: "./bg_ixalan.png",
+                arcCheck: "ixalan_high_dry",
+                subNodes: [
+                    { nodeId: "ixalan_high_dry", label: "Alta e Asciutta", icon: "🏴‍☠️", x: 50, y: 82 },
+                    { nodeId: "ixalan_pirate_bazaar", label: "Porto Corsari", icon: "🛒", x: 26, y: 64 },
+                    { nodeId: "ixalan_dusk_legion", label: "Legione Vespro", icon: "🧛", x: 74, y: 60 },
+                    { nodeId: "ixalan_sun_jungle", label: "Giungla Dinosauri", icon: "🦖", x: 30, y: 42 },
+                    { nodeId: "ixalan_orazca_zacama", label: "Orazca (Zacama)", icon: "🌞", x: 68, y: 34 },
+                    { nodeId: "ixalan_aclazotz_climax", label: "Abisso Aclazotz", icon: "🦇", x: 50, y: 16 }
+                ]
+            },
+            eldraine: {
+                id: "eldraine", map: "multiverse", name: "Eldraine", icon: "🧚", actLabel: "Atto VI",
+                x: 21, y: 74, zoomImg: "./map_eldraine.png", fallbackBg: "./bg_eldraine.png",
+                arcCheck: "eldraine_edgewall_inn",
+                subNodes: [
+                    { nodeId: "eldraine_edgewall_inn", label: "Locanda Edgewall", icon: "🧚", x: 50, y: 82 },
+                    { nodeId: "eldraine_court_bazaar", label: "Corte Ardenvale", icon: "🛒", x: 26, y: 62 },
+                    { nodeId: "eldraine_hylda_frost", label: "Palazzo Hylda", icon: "❄️", x: 74, y: 58 },
+                    { nodeId: "eldraine_talion_court", label: "Corte di Talion", icon: "🌙", x: 30, y: 38 },
+                    { nodeId: "eldraine_korvold_banquet", label: "Banchetto Korvold", icon: "🐉", x: 70, y: 34 },
+                    { nodeId: "eldraine_oko_climax", label: "Cerchio di Oko", icon: "🦌", x: 50, y: 16 }
+                ]
+            },
+            tarkir: {
+                id: "tarkir", map: "multiverse", name: "Tarkir", icon: "🐉", actLabel: "Atto VI",
+                x: 77, y: 76, zoomImg: "./map_tarkir.png", fallbackBg: "./bg_tarkir.png",
+                arcCheck: "tarkir_dragonstorm_entry",
+                subNodes: [
+                    { nodeId: "tarkir_dragonstorm_entry", label: "Campo 5 Clan", icon: "🛒", x: 50, y: 82 },
+                    { nodeId: "tarkir_ojutai_monastery", label: "Monastero Ojutai", icon: "❄️", x: 26, y: 62 },
+                    { nodeId: "tarkir_silumgar_swamp", label: "Paludi Silumgar", icon: "💀", x: 74, y: 60 },
+                    { nodeId: "tarkir_kolaghan_steppes", label: "Steppe Kolaghan", icon: "⚡", x: 30, y: 40 },
+                    { nodeId: "tarkir_dromoka_fortress", label: "Arashin Dromoka", icon: "☀️", x: 70, y: 36 },
+                    { nodeId: "tarkir_atarka_climax", label: "Abisso di Atarka", icon: "🔥", x: 50, y: 16 }
+                ]
+            },
+            duskmourn: {
+                id: "duskmourn", map: "multiverse", name: "Duskmourn", icon: "🦋", actLabel: "Finale Atto VI",
+                x: 50, y: 87, zoomImg: "./map_duskmourn.png", fallbackBg: "./bg_duskmourn.png",
+                arcCheck: "duskmourn_foyer",
+                subNodes: [
+                    { nodeId: "duskmourn_foyer", label: "Ingresso Casa", icon: "🚪", x: 50, y: 82 },
+                    { nodeId: "duskmourn_survivors_camp", label: "Rifugio Nashi", icon: "🛒", x: 28, y: 64 },
+                    { nodeId: "duskmourn_hauntwoods", label: "Boschi Infestati", icon: "👁️", x: 74, y: 58 },
+                    { nodeId: "duskmourn_boilerbilges", label: "Caldaie", icon: "🔥", x: 28, y: 40 },
+                    { nodeId: "duskmourn_marina_study", label: "Studio Marina", icon: "🕯️", x: 70, y: 34 },
+                    { nodeId: "duskmourn_valgavoth_climax", label: "Trono Valgavoth", icon: "🦋", x: 50, y: 16 }
+                ]
+            }
+        };
+
+        const isMapNodeDiscovered = (nodeId) => {
+            if (masterRevealMap) return true;
+            if (nodeId === "start") return true;
+            if (character && character.currentNode === nodeId) return true;
+            return discoveredNodes.indexOf(nodeId) !== -1;
+        };
+
+        const isMapRegionUnlocked = (regObj) => {
+            if (!regObj) return false;
+            if (masterRevealMap) return true;
+            if (regObj.id === "benalia") return true;
+            if (regObj.id === "nexus" && partyHasPlaneswalker) return true;
+            if (character && getZoneVisualConfig(character.currentNode).zoneId === regObj.id) return true;
+            if (character && regObj.arcCheck && (character.completedArcs || []).indexOf(regObj.arcCheck) !== -1) return true;
+            return regObj.subNodes.some(sn => isMapNodeDiscovered(sn.nodeId));
+        };
+
+        const fastTravelFromWorldMap = (nodeId, labelText) => {
+            if (!character) return;
+            if (combatState) return alert("⛔ Non puoi usare il Viaggio Rapido durante il combattimento!");
+            setShowWorldMapModal(false);
+            setZoomedMapRegionId(null);
+            justBeatBossRef.current = false;
+            applyRewardsAndMove(character, null, nodeId, "🗺️✨ VIAGGIO RAPIDO! La Compagnia raggiunge **" + labelText + "**!");
+        };
+
+        // ============================================================================
         // --- MODULO D: STORY FLAGS, CRONACHE RAMIFICATE & BOSS CON RELIQUIE       ---
         // ============================================================================
         const [showChroniclesModal, setShowChroniclesModal] = useState(false);
@@ -14698,6 +15086,7 @@
             if (typeof setShowFortressModal === "function") setShowFortressModal(false);
             if (typeof setShowChroniclesModal === "function") setShowChroniclesModal(false);
             if (typeof setShowTalentsModal === "function") setShowTalentsModal(false);
+            if (typeof setShowWorldMapModal === "function") setShowWorldMapModal(false);
             setShowCabalPitModal(false);
             setShowBestiaryModal(false);
             setShowSaveModal(false);
@@ -16874,6 +17263,20 @@
                                 className={`bg-emerald-800 hover:bg-emerald-700 text-white font-black px-3 py-2 rounded-lg text-xs shadow ${combatState ? "opacity-35 pointer-events-none grayscale select-none" : ""}`}
                             >
                                 ⛺ Bivacco
+                            </button>
+                            <button
+                                disabled={Boolean(combatState)}
+                                onClick={() => {
+                                    if (combatState) return;
+                                    const curZone = getZoneVisualConfig(character.currentNode).zoneId;
+                                    const curReg = WORLD_MAP_REGIONS[curZone];
+                                    setWorldMapTab(curReg && curReg.map === "multiverse" ? "multiverse" : "dominaria");
+                                    setZoomedMapRegionId(null);
+                                    setShowWorldMapModal(true);
+                                }}
+                                className={`bg-gradient-to-r from-cyan-700 to-indigo-700 hover:from-cyan-600 hover:to-indigo-600 text-white font-black px-3 py-2 rounded-lg text-xs shadow border border-cyan-300/70 ${combatState ? "opacity-35 pointer-events-none grayscale select-none" : ""}`}
+                            >
+                                🗺️ Mappa
                             </button>
                             <button
                                 onClick={() => setShowBestiaryModal(!showBestiaryModal)}
@@ -19443,6 +19846,240 @@
                         })(),
                         () => setShowChroniclesModal(false),
                         false
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MAPPA INTERATTIVA A 2 STRATI (DOMINARIA / MULTIVERSO + ZOOM + FOG)    */}
+                    {/* ===================================================================== */}
+                    {showWorldMapModal && character && ReactDOM.createPortal(
+                        (() => {
+                            const curZoneId = getZoneVisualConfig(character.currentNode).zoneId;
+                            const zoomedReg = zoomedMapRegionId ? WORLD_MAP_REGIONS[zoomedMapRegionId] : null;
+                            const visibleRegions = Object.values(WORLD_MAP_REGIONS).filter(r => r.map === worldMapTab);
+                            const multiverseUnlocked = masterRevealMap || partyHasPlaneswalker || Object.values(WORLD_MAP_REGIONS).some(r => r.map === "multiverse" && isMapRegionUnlocked(r));
+
+                            return (
+                                <div
+                                    onClick={() => { setShowWorldMapModal(false); setZoomedMapRegionId(null); }}
+                                    className="fixed inset-0 w-screen h-[100dvh] z-[10018] bg-black/95 flex flex-col overflow-hidden animate-fade"
+                                >
+                                    {/* BARRA SUPERIORE MAPPA */}
+                                    <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="shrink-0 bg-gradient-to-r from-slate-950 via-indigo-950/90 to-slate-950 border-b-2 border-amber-500/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                                    >
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {zoomedReg && (
+                                                <button
+                                                    onClick={() => setZoomedMapRegionId(null)}
+                                                    className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-2.5 py-1 rounded-lg shadow shrink-0"
+                                                >
+                                                    ⬅ Atlante
+                                                </button>
+                                            )}
+                                            <div className="min-w-0">
+                                                <h3 className="font-rpg-title text-amber-300 font-black text-xs sm:text-sm uppercase truncate">
+                                                    {zoomedReg ? (zoomedReg.icon + " Zoom: " + zoomedReg.name) : (worldMapTab === "dominaria" ? "🌍 Mappa di Dominaria (Atti I–IV)" : "🌌 Atlante del Multiverso (Atti IV–VI)")}
+                                                </h3>
+                                                <p className="text-[10px] text-amber-100/80 truncate">
+                                                    {zoomedReg
+                                                        ? "Tocca un luogo scoperto per il Viaggio Rapido"
+                                                        : "Le regioni si sbloccano esplorandole • Tocca una zona sbloccata per lo Zoom"}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            {!zoomedReg && (
+                                                <div className="flex bg-black/70 p-0.5 rounded-lg border border-amber-600/60">
+                                                    <button
+                                                        onClick={() => setWorldMapTab("dominaria")}
+                                                        className={`px-2.5 py-1 rounded text-[11px] font-black transition-all ${worldMapTab === "dominaria" ? "bg-amber-400 text-black shadow" : "text-amber-200"}`}
+                                                    >
+                                                        🌍 Dominaria
+                                                    </button>
+                                                    <button
+                                                        disabled={!multiverseUnlocked}
+                                                        onClick={() => setWorldMapTab("multiverse")}
+                                                        className={`px-2.5 py-1 rounded text-[11px] font-black transition-all ${worldMapTab === "multiverse" ? "bg-fuchsia-400 text-black shadow" : (multiverseUnlocked ? "text-fuchsia-200" : "text-gray-500 opacity-50")}`}
+                                                    >
+                                                        {multiverseUnlocked ? "🌌 Piani" : "🔒 Piani"}
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {useMasterConsole && (
+                                                <button
+                                                    onClick={() => setMasterRevealMap(!masterRevealMap)}
+                                                    className={`text-[10px] font-black px-2 py-1 rounded-lg border ${masterRevealMap ? "bg-purple-500 text-white border-white" : "bg-gray-900 text-purple-300 border-purple-500"}`}
+                                                    title="Modalità Master: svela tutte le zone dalla Nebbia di Guerra"
+                                                >
+                                                    {masterRevealMap ? "👁️ Master ON" : "👁️ Svela"}
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => { setShowWorldMapModal(false); setZoomedMapRegionId(null); }}
+                                                className="bg-red-900 hover:bg-red-700 text-white font-black text-xs px-3 py-1 rounded-lg border border-red-400/70"
+                                            >
+                                                Esci ✖
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* AREA CENTRALE CON IMMAGINE 9:16 + HOTSPOT CALIBRATI */}
+                                    <div className="flex-1 flex items-center justify-center p-2 sm:p-3 overflow-hidden">
+                                        {!zoomedReg ? (
+                                            /* ================= STRATO 1: MAPPA GENERALE ================= */
+                                            <div
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="relative h-full max-h-[85dvh] aspect-[9/16] max-w-full rounded-2xl overflow-hidden border-2 border-amber-400/90 shadow-[0_0_45px_rgba(0,0,0,1)] bg-black"
+                                            >
+                                                <img
+                                                    key={worldMapTab}
+                                                    src={worldMapTab === "dominaria" ? "./map_dominaria.png" : "./map_multiverso.png"}
+                                                    alt="Mappa del Mondo"
+                                                    onError={(e) => { if (e.target.getAttribute("src") !== "./mtg-bg.jpg") e.target.src = "./mtg-bg.jpg"; }}
+                                                    className="w-full h-full object-fill select-none"
+                                                />
+
+                                                {/* SEGNALINI + NEBBIA DI GUERRA PER OGNI REGIONE */}
+                                                {visibleRegions.map(reg => {
+                                                    const unlocked = isMapRegionUnlocked(reg);
+                                                    const isHere = curZoneId === reg.id || reg.subNodes.some(sn => sn.nodeId === character.currentNode);
+                                                    const isCleared = Boolean(reg.arcCheck && (character.completedArcs || []).indexOf(reg.arcCheck) !== -1);
+                                                    const discoveredCount = reg.subNodes.filter(sn => isMapNodeDiscovered(sn.nodeId)).length;
+
+                                                    return (
+                                                        <div
+                                                            key={reg.id}
+                                                            style={{ left: reg.x + "%", top: reg.y + "%", transform: "translate(-50%, -50%)" }}
+                                                            className="absolute z-10 flex flex-col items-center"
+                                                        >
+                                                            {!unlocked ? (
+                                                                /* NEBBIA DI GUERRA (FOG OF WAR) */
+                                                                <div
+                                                                    title="Regione non ancora esplorata"
+                                                                    className="w-20 h-16 sm:w-24 sm:h-20 rounded-full bg-slate-950/92 border border-slate-600/60 shadow-[0_0_24px_14px_rgba(2,6,23,0.96)] flex flex-col items-center justify-center select-none pointer-events-none"
+                                                                >
+                                                                    <span className="text-base opacity-80">🌫️🔒</span>
+                                                                    <span className="text-[8px] font-black text-gray-400 uppercase tracking-wider">Ignoto</span>
+                                                                </div>
+                                                            ) : (
+                                                                /* REGIONE SBLOCCATA -> TOCCA PER APRIRE LO ZOOM */
+                                                                <button
+                                                                    onClick={() => setZoomedMapRegionId(reg.id)}
+                                                                    className={`group flex flex-col items-center transition-transform active:scale-95 hover:scale-110 ${isHere ? "z-20" : ""}`}
+                                                                >
+                                                                    {isHere && (
+                                                                        <span className="bg-emerald-400 text-black text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full shadow border border-white mb-0.5 animate-bounce whitespace-nowrap">
+                                                                            📍 Sei qui
+                                                                        </span>
+                                                                    )}
+                                                                    <div className={`px-2 py-1 rounded-xl border-2 shadow-[0_3px_12px_rgba(0,0,0,0.95)] flex items-center gap-1 whitespace-nowrap ${
+                                                                        isHere
+                                                                            ? "bg-amber-400 text-black border-white"
+                                                                            : (isCleared
+                                                                                ? "bg-emerald-950/95 text-emerald-200 border-emerald-400"
+                                                                                : "bg-black/88 text-amber-200 border-amber-400/90 group-hover:bg-amber-500 group-hover:text-black")
+                                                                    }`}>
+                                                                        <span className="text-xs leading-none">{isCleared ? "✅" : reg.icon}</span>
+                                                                        <span className="text-[10px] font-black leading-none">{reg.name}</span>
+                                                                    </div>
+                                                                    <span className="text-[8px] font-black text-white bg-black/80 px-1.5 rounded-full mt-0.5 border border-white/20">
+                                                                        {discoveredCount}/{reg.subNodes.length} 🔍
+                                                                    </span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+
+                                                {/* STENDARDO DELLA FORTEZZA SU NUOVA BENALIA (SE COSTRUITA!) */}
+                                                {worldMapTab === "dominaria" && fortressState && fortressState.level >= 1 && (
+                                                    <button
+                                                        onClick={() => { setShowWorldMapModal(false); setFortressTab("overview"); setShowFortressModal(true); }}
+                                                        style={{ left: "11%", top: "82%", transform: "translate(-50%, -50%)" }}
+                                                        title="Vai alla Fortezza della Compagnia"
+                                                        className="absolute z-20 bg-amber-950/95 hover:bg-amber-800 border-2 border-amber-300 rounded-xl px-2 py-1 shadow-[0_0_15px_rgba(251,191,36,0.8)] flex items-center gap-1 active:scale-95"
+                                                    >
+                                                        <span className="text-xs">🏰</span>
+                                                        <span className="text-[9px] font-black text-amber-200">Base Lv.{fortressState.level}</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            /* ================= STRATO 2: MAPPA ZOOM REGIONALE ================= */
+                                            <div
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="relative h-full max-h-[85dvh] aspect-[9/16] max-w-full rounded-2xl overflow-hidden border-2 border-cyan-400/90 shadow-[0_0_45px_rgba(34,211,238,0.4)] bg-black"
+                                            >
+                                                <img
+                                                    key={zoomedReg.id}
+                                                    src={zoomedReg.zoomImg}
+                                                    alt={zoomedReg.name}
+                                                    onError={(e) => {
+                                                        const cur = e.target.getAttribute("src");
+                                                        if (cur !== zoomedReg.fallbackBg && cur !== "./mtg-bg.jpg") {
+                                                            e.target.src = zoomedReg.fallbackBg;
+                                                        } else if (cur !== "./mtg-bg.jpg") {
+                                                            e.target.src = "./mtg-bg.jpg";
+                                                        }
+                                                    }}
+                                                    className="w-full h-full object-cover object-center select-none"
+                                                />
+                                                <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/45 pointer-events-none" />
+
+                                                {/* INTESTAZIONE REGIONE IN ALTO SULLO ZOOM */}
+                                                <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-20 bg-black/85 border border-amber-400/80 px-3 py-1 rounded-full text-center shadow-lg whitespace-nowrap">
+                                                    <span className="text-[10px] font-rpg-title font-black text-amber-300 uppercase">
+                                                        {zoomedReg.icon} {zoomedReg.name} — {zoomedReg.actLabel}
+                                                    </span>
+                                                </div>
+
+                                                {/* SOTTO-LUOGHI CLICCABILI CON VIAGGIO RAPIDO */}
+                                                {zoomedReg.subNodes.map(sn => {
+                                                    const isDisc = isMapNodeDiscovered(sn.nodeId);
+                                                    const isCurrentHere = character.currentNode === sn.nodeId;
+                                                    return (
+                                                        <div
+                                                            key={sn.nodeId}
+                                                            style={{ left: sn.x + "%", top: sn.y + "%", transform: "translate(-50%, -50%)" }}
+                                                            className="absolute z-10 flex flex-col items-center"
+                                                        >
+                                                            {!isDisc ? (
+                                                                <div className="bg-slate-950/90 border border-slate-600/70 rounded-full px-2.5 py-1 shadow-[0_0_16px_rgba(0,0,0,0.95)] flex items-center gap-1 opacity-80">
+                                                                    <span className="text-xs">🌫️</span>
+                                                                    <span className="text-[9px] font-black text-gray-400">❓ Ignoto</span>
+                                                                </div>
+                                                            ) : (
+                                                                <button
+                                                                    onClick={() => fastTravelFromWorldMap(sn.nodeId, sn.label)}
+                                                                    className={`flex flex-col items-center transition-transform active:scale-95 hover:scale-110 ${isCurrentHere ? "z-20" : ""}`}
+                                                                >
+                                                                    {isCurrentHere && (
+                                                                        <span className="bg-emerald-400 text-black text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full border border-white shadow mb-0.5 animate-bounce">
+                                                                            📍 Attuale
+                                                                        </span>
+                                                                    )}
+                                                                    <div className={`px-2.5 py-1.5 rounded-xl border-2 shadow-[0_4px_14px_rgba(0,0,0,0.95)] flex items-center gap-1.5 whitespace-nowrap ${
+                                                                        isCurrentHere
+                                                                            ? "bg-amber-400 text-black border-white"
+                                                                            : "bg-indigo-950/95 hover:bg-cyan-500 hover:text-black text-cyan-100 border-cyan-400"
+                                                                    }`}>
+                                                                        <span className="text-sm leading-none">{sn.icon}</span>
+                                                                        <span className="text-[10px] font-black leading-none">{sn.label}</span>
+                                                                    </div>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        document.body
                     )}
 
                     {/* MODALE ALBERO DEI TALENTI DELLA SCINTILLA (4 RAMI x 6 LIVELLI STILE DIABLO) */}
