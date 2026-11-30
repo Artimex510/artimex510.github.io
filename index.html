@@ -20173,26 +20173,13 @@
                                     <p className="text-[11px] text-gray-300">
                                         {isHeroCaster(character)
                                             ? "Scegli chi incantare (1 Aura attiva per eroe; le Persistenti durano anche fuori battaglia finché un Boss non usa Disincantare!):"
-                                            : "⛔ Solo Mago, Necromante, Chierico, Sciamano e Artefice possono lanciare Aure! Seleziona un Incantatore del Party."}
+                                            : "⛔ Solo Mago, Necromante, Chierico, Sciamano possono lanciare Aure! Seleziona un Incantatore del Party."}
                                     </p>
                                 </div>
                                 <button onClick={() => setShowAurasModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
 
-                            {party.length > 1 && (
-                                <div className="flex flex-wrap items-center gap-1.5 bg-gray-950 p-2 rounded-xl border border-gray-700">
-                                    <span className="text-[10px] font-black uppercase text-fuchsia-300">🎯 Bersaglio da Incantare:</span>
-                                    {party.filter(h => h.status !== "dead").map(mate => (
-                                        <button
-                                            key={mate.id}
-                                            onClick={() => setSelectedAuraTargetId(mate.id)}
-                                            className={`px-2.5 py-1 rounded-lg text-xs font-black border ${ (selectedAuraTargetId || character.id) === mate.id ? "bg-fuchsia-500 text-black border-white" : "bg-gray-800 text-gray-300 border-gray-600" }`}
-                                        >
-                                            {mate.name}{mate.activeAura ? " ✨" : ""}
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
+        
 
                            {/* SELETTORE BERSAGLIO: L'INCANTATORE PUÒ INCANTARE QUALSIASI COMPAGNO VIVO */}
                             {(() => {
@@ -22395,6 +22382,7 @@
                             <button onClick={() => window.print()} className="bg-blue-600 hover:bg-blue-500 text-white font-black px-4 py-2 rounded shadow text-sm">🖨️ Stampa A4</button>
                             <button onClick={deleteCharacter} className="bg-red-800 hover:bg-red-700 text-white font-bold px-3 py-2 rounded shadow text-sm" title="Elimina Eroe">✖</button>
                         </div>
+                    </div>
 
                     {party.length > 1 && (
                         <div className="no-print bg-gray-800 border border-gray-600 rounded-xl p-2.5 mb-4 flex items-center gap-2 overflow-x-auto">
