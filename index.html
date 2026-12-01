@@ -1983,7 +1983,9 @@
         elbrus_binding_blade: {id: "elbrus_binding_blade", name: "🩸 Elbrus, la Lama Vincolante", slot: "weapon", rarity: "Leggendario", dropOnly: true, price: 0, minLvl: 10, str: 9, agi: 6, mag: 6, con: 6, keywords: ["Legame Vitale", "Tocco Letale"], scryfallCard: "Elbrus, the Binding Blade", desc: "Reliquia esclusiva di Sengir: pugnale demoniaco di Innistrad che divora l'essenza vitale."},
         akroma_memorial_armor: {id: "akroma_memorial_armor", name: "🪽 Armatura del Memoriale di Akroma", slot: "body", rarity: "Leggendario", dropOnly: true, price: 0, minLvl: 10, str: 6, agi: 6, mag: 5, con: 9, keywords: ["Volare", "Cautela", "Rapidità"], scryfallCard: "Akroma's Memorial", desc: "Reliquia esclusiva di Bruna: corazza angelica forgiata con l'aura di un'antica eroina."},
         westvale_profane_mantle: {id: "westvale_profane_mantle", name: "😈 Manto Profano di Westvale", slot: "body", rarity: "Mitico", dropOnly: true, price: 0, minLvl: 11, str: 8, agi: 5, mag: 8, con: 8, keywords: ["Legame Vitale", "Indistruttibile", "Fendente"], scryfallCard: "Westvale Abbey", desc: "Reliquia segreta di Ormendahl: protegge chi osa spezzare i sigilli dell'Abbazia."},
-        staff_of_compleation_relic: {id: "staff_of_compleation_relic", name: "👑 Scettro della Compleazione Suprema", slot: "weapon", rarity: "Mitico", dropOnly: true, price: 0, minLvl: 13, reqLegendary: true, str: 10, agi: 10, mag: 10, con: 10, keywords: ["Volare", "Cautela", "Tocco Letale", "Legame Vitale"], scryfallCard: "Staff of Compleation", desc: "Reliquia Mitica esclusiva di Atraxa: concentra la potenza unificata dei Quattro Pretori."}
+        staff_of_compleation_relic: {id: "staff_of_compleation_relic", name: "👑 Scettro della Compleazione Suprema", slot: "weapon", rarity: "Mitico", dropOnly: true, price: 0, minLvl: 13, reqLegendary: true, str: 10, agi: 10, mag: 10, con: 10, keywords: ["Volare", "Cautela", "Tocco Letale", "Legame Vitale"], scryfallCard: "Staff of Compleation", desc: "Reliquia Mitica esclusiva di Atraxa: concentra la potenza unificata dei Quattro Pretori."},
+        yawgmoth_will_tome: { id: "yawgmoth_will_tome", name: "📖 Volontà di Yawgmoth (Trofeo Boss Rush)", slot: "artifact", rarity: "Mitico", dropOnly: true, price: 0, minLvl: 8, str: 6, agi: 4, mag: 9, con: 7, keywords: ["Indomabile", "Proliferare"], desc: "Trofeo esclusivo della Coppa I Boss Rush: incanala l'antica volontà oscura di Yawgmoth." },
+        pantheon_crown: { id: "pantheon_crown", name: "👑 Corona del Pantheon Supremo (20 Boss)", slot: "head", rarity: "Mitico", dropOnly: true, price: 0, minLvl: 10, str: 7, agi: 7, mag: 7, con: 10, keywords: ["Indistruttibile", "Esaltato", "Egida"], desc: "Trofeo supremo del Pantheon dei 20: incorona i dominatori assoluti del Multiverso." }
     };
     // ============================================================================
     // --- MEGA-BESTIARIO DI MAGIC (25 CREATURE ICONICHE, MEME E BOSS)          ---
@@ -2187,7 +2189,12 @@
         boss_baron_sengir: { name: "Sengir, il Barone Oscuro (Boss Cronaca II — Luce)", isBoss: true, isHumanoid: true, maxHP: 185, initBonus: 9, dc: 27, dmg: 17, exp: 380, gold: 210, treasures: 2, loot: "elbrus_binding_blade", flying: true, desc: "Il patriarca vampiro più antico del Multiverso cala sulle catacombe di Innistrad avvolto da una tempesta cremisi!" },
         boss_bruna_inquisitor: { name: "Bruna, la Luce Morente (Boss Cronaca II — Ombra)", isBoss: true, isHumanoid: true, maxHP: 190, initBonus: 9, dc: 27, dmg: 17, exp: 380, gold: 210, treasures: 2, loot: "akroma_memorial_armor", flying: true, desc: "L'arcangelo giudica il tuo Patto di Sangue e discende con lancia celeste per epurare l'eresia!" },
         boss_ormendahl_profane: { name: "Ormendahl, Principe Profano (Boss Segreto Cronaca II)", isBoss: true, isHumanoid: false, maxHP: 230, initBonus: 10, dc: 28, dmg: 20, exp: 480, gold: 280, treasures: 3, loot: "westvale_profane_mantle", flying: true, desc: "Il demone sigillato sotto l'Abbazia di Westvale si risveglia spezzando le catene del culto!" },
-        boss_atraxa_unifier: { name: "Atraxa, Grande Unificatrice (Boss Supremo Cronaca III)", isBoss: true, isHumanoid: false, maxHP: 310, initBonus: 11, dc: 30, dmg: 24, exp: 750, gold: 450, treasures: 5, loot: "staff_of_compleation_relic", flying: true, desc: "La voce dei Quattro Pretori di Nuova Phyrexia discende sulla Cieca Eternità per completare l'intera Compagnia!" }
+        boss_atraxa_unifier: { name: "Atraxa, Grande Unificatrice (Boss Supremo Cronaca III)", isBoss: true, isHumanoid: false, maxHP: 310, initBonus: 11, dc: 30, dmg: 24, exp: 750, gold: 450, treasures: 5, loot: "staff_of_compleation_relic", flying: true, desc: "La voce dei Quattro Pretori di Nuova Phyrexia discende sulla Cieca Eternità per completare l'intera Compagnia!" },
+        boss_rush_yuriko: { name: "🥷 Yuriko, la Tigre d'Ombra (Sfidante I)", isBoss: true, isHumanoid: true, maxHP: 118, initBonus: 11, dc: 30, dmg: 14, blueMana: 2, exp: 210, gold: 90, treasures: 2, loot: "whispersilk_dagger", flying: false, desc: "La leggendaria ninja Dimir di Kamigawa: colpisce nell'ombra con agilità estrema e 2💧 Mana Blu!" },
+        boss_rush_kaalia: { name: "🪽 Kaalia della Vastità (Sfidante II)", isBoss: true, isHumanoid: true, maxHP: 128, initBonus: 9, dc: 30, dmg: 15, blueMana: 0, exp: 230, gold: 100, treasures: 2, loot: "godsend", flying: true, summonerType: "giada_angel", desc: "La vendicatrice Mardu richiama Angeli Celesti dal cielo a ogni assalto!" },
+        boss_rush_gitrog: { name: "🐸 Il Mostro Gitrog (Sfidante III)", isBoss: true, isHumanoid: false, maxHP: 145, initBonus: 6, dc: 31, dmg: 17, blueMana: 0, exp: 250, gold: 110, treasures: 2, loot: "cauldron_of_eternity", flying: false, desc: "L'orribile dio-rana ipnotico del Lago Zhava su Innistrad: una montagna di carne, zanne e veleno!" },
+        boss_rush_nivmizzet: { name: "🐉⚡ Niv-Mizzet, Parun di Ravnica (Sfidante IV)", isBoss: true, isHumanoid: false, maxHP: 154, initBonus: 9, dc: 32, dmg: 17, blueMana: 4, exp: 280, gold: 130, treasures: 3, loot: "isochron_scepter", flying: true, desc: "Il genio draconico fondatore della Lega Izzet: 4💧 Mana Blu per Counterspell e scariche d'etere!" },
+        boss_rush_yawgmoth: { name: "💀👑 Yawgmoth, Medico Thran (BOSS FINALE COPPA I)", isBoss: true, isHumanoid: true, maxHP: 175, initBonus: 9, dc: 33, dmg: 19, blueMana: 2, exp: 360, gold: 180, treasures: 4, loot: "yawgmoth_will_tome", flying: false, summonerType: "wilhelt_zombie", desc: "Il padre originario di Phyrexia nella sua forma umana e divina: evoca orde necrotiche e corrompe ogni difesa!" }
     };
 
     const RPG_STORY_NODES_PART1 = {
@@ -10587,7 +10594,12 @@
             tok_faerie: "Spellstutter Sprite",
             tok_elk: "Kenrith's Transformation",
             tok_dragon_whelp: "Dragon Hatchling",
-            tok_nightmare: "Fear of Missing Out"
+            tok_nightmare: "Fear of Missing Out",
+            boss_rush_yuriko: "Yuriko, the Tiger's Shadow",
+            boss_rush_kaalia: "Kaalia of the Vast",
+            boss_rush_gitrog: "The Gitrog Monster",
+            boss_rush_nivmizzet: "Niv-Mizzet, Parun",
+            boss_rush_yawgmoth: "Yawgmoth, Thran Physician"
         };
 
         // Scarica in 2 sole chiamate di gruppo tutti i 76 art_crop da Scryfall evitando qualsiasi blocco 429!
@@ -13938,7 +13950,9 @@
             glimmer_lens: "Glimmer Lens",
             dissection_tools: "Dissection Tools",
             ghost_vacuum: "Ghost Vacuum",
-            marina_grimoire: "Marina Vendrell's Grimoire"
+            marina_grimoire: "Marina Vendrell's Grimoire",
+            yawgmoth_will_tome: "Yawgmoth's Will",
+            pantheon_crown: "Crown of Convergence"
         };
 
         // Pre-carica in 1 sola chiamata batch tutti gli art_crop degli equipaggiamenti (zero blocco 429!)
@@ -14758,6 +14772,115 @@
                     });
                 });
             }, 60);
+        };
+
+        // ============================================================================
+        // --- MODALITÀ BOSS RUSH (COPPA I ZERO SPOILER + COPPA II PANTHEON 20 BOSS)---
+        // ============================================================================
+        const BOSS_RUSH_CHALLENGERS_QUEUE = [
+            "boss_rush_yuriko",
+            "boss_rush_kaalia",
+            "boss_rush_gitrog",
+            "boss_rush_nivmizzet",
+            "boss_rush_yawgmoth"
+        ];
+
+        const [bossRushRun, setBossRushRun] = useState(null);
+        // { cupId: "challengers"|"pantheon", cupName, queue: [...], currentIdx: 0, waitingNext: false, lastSummary: "" }
+
+        const [bossRushRecord, setBossRushRecord] = useState(() => {
+            try {
+                const raw = JSON.parse(localStorage.getItem("rpg_boss_rush_record") || "{}");
+                return (raw && typeof raw === "object") ? raw : { challengersWins: 0, pantheonWins: 0 };
+            } catch (e) {
+                return { challengersWins: 0, pantheonWins: 0 };
+            }
+        });
+
+        const getDefeatedUniqueBossKeys = () => {
+            const allKeys = getUnlockedBestiaryKeys();
+            return allKeys.filter(k => MTG_BESTIARY[k] && MTG_BESTIARY[k].isBoss);
+        };
+
+        const launchBossRushStageFight = (runObj, stageIdx) => {
+            if (!runObj || !runObj.queue || !runObj.queue[stageIdx] || !character) return;
+            const bossKey = runObj.queue[stageIdx];
+            const stageNum = stageIdx + 1;
+            const totalStages = runObj.queue.length;
+            const stageScale = 1 + (stageIdx * 0.10) + (runObj.cupId === "pantheon" ? 0.15 : 0);
+
+            setBossRushRun(Object.assign({}, runObj, { currentIdx: stageIdx, waitingNext: false }));
+            setShowCabalPitModal(false);
+            startMonsterEncounter(bossKey, character.currentNode);
+
+            setTimeout(() => {
+                setCombatState(prev => {
+                    if (!prev) return prev;
+                    const boostedHP = Math.round(prev.maxHP * stageScale);
+                    return Object.assign({}, prev, {
+                        name: `[Boss Rush ${stageNum}/${totalStages}] ` + prev.name,
+                        isBossRushFight: true,
+                        bossRushStage: stageNum,
+                        maxHP: boostedHP,
+                        currentHP: boostedHP,
+                        dc: prev.dc + Math.floor(stageIdx / 2),
+                        dmg: prev.dmg + stageIdx,
+                        log: [`🏆⚔️ ${runObj.cupName.toUpperCase()} — INCONTRO ${stageNum} DI ${totalStages}!`].concat(prev.log)
+                    });
+                });
+            }, 60);
+        };
+
+        const startBossRushCup = (cupId) => {
+            if (!character || combatState) return;
+            const defeatedBosses = getDefeatedUniqueBossKeys();
+
+            if (cupId === "pantheon") {
+                if (defeatedBosses.length < 20 && !useMasterConsole) {
+                    return alert("🔒 Il Pantheon dei 20 si sblocca dopo aver sconfitto almeno 20 Boss Unici nella campagna (attuali: " + defeatedBosses.length + "/20)!");
+                }
+                const sourcePool = defeatedBosses.length >= 5
+                    ? defeatedBosses.slice()
+                    : Object.keys(MTG_BESTIARY).filter(k => MTG_BESTIARY[k] && MTG_BESTIARY[k].isBoss);
+                const picked5 = sourcePool.sort(() => Math.random() - 0.5).slice(0, 5);
+                const newRun = {
+                    cupId: "pantheon",
+                    cupName: "👑 Coppa II: Il Pantheon dei 20",
+                    queue: picked5,
+                    currentIdx: 0,
+                    waitingNext: false,
+                    lastSummary: ""
+                };
+                launchBossRushStageFight(newRun, 0);
+                return;
+            }
+
+            // Coppa I: 5 Boss MTG Inediti (Zero Spoiler!)
+            const newRun = {
+                cupId: "challengers",
+                cupName: "⚔️ Coppa I: Sfidanti dell'Eternità",
+                queue: BOSS_RUSH_CHALLENGERS_QUEUE.slice(),
+                currentIdx: 0,
+                waitingNext: false,
+                lastSummary: ""
+            };
+            launchBossRushStageFight(newRun, 0);
+        };
+
+        const retreatFromBossRush = () => {
+            if (!bossRushRun || !character) {
+                setBossRushRun(null);
+                return;
+            }
+            const cleared = bossRushRun.currentIdx + 1;
+            const partialGold = cleared * 35;
+            const partialShards = cleared;
+            saveCharState(Object.assign({}, character, {
+                gold: (character.gold || 0) + partialGold,
+                arcaneShards: (character.arcaneShards || 0) + partialShards
+            }));
+            setBossRushRun(null);
+            setEventBanner(`🏃🏆 RITIRO TATTICO DALLA BOSS RUSH (${cleared}/5 Boss battuti): incassi il bottino parziale di **+${partialGold} 🪙** e **+${partialShards} ✨ Scaglie Arcane**!`);
         };
 
         // ============================================================================
@@ -15878,6 +16001,58 @@
                         startCabalPitWave(clearedWave + 1);
                     }
                 }, 400);
+            }
+
+            // 2B. GESTIONE PROGRESSIONE MODALITÀ BOSS RUSH (5 BOSS CONSECUTIVI + INTERVALLO!)
+            if (combatState.isBossRushFight && bossRushRun) {
+                const clearedIdx = bossRushRun.currentIdx;
+                const totalQ = bossRushRun.queue.length;
+                if (clearedIdx + 1 < totalQ) {
+                    // Recupero parziale tra un Boss e l'altro (+35% PV e +1 Mana per colore)
+                    partyWithMvp.forEach(h => {
+                        if (h.status === "dead") return;
+                        const maxH = getFinalStats(h).maxHP;
+                        h.currentHP = Math.min(maxH, h.currentHP + Math.max(8, Math.round(maxH * 0.35)));
+                        h.status = "alive";
+                        let pool = Object.assign({}, h.manaPool || {});
+                        (h.manaIdentity || ["W"]).forEach(c => { pool[c] = Math.min(12, (pool[c] || 0) + 1); });
+                        h.manaPool = pool;
+                    });
+                    setBossRushRun(Object.assign({}, bossRushRun, {
+                        waitingNext: true,
+                        lastSummary: `✅ Boss ${clearedIdx + 1}/${totalQ} (${monsterName}) sconfitto! La Compagnia riprende fiato (+35% PV e +1 Mana).`
+                    }));
+                    rogueliteRecoveryBanner += `\n🏆 BOSS RUSH (${clearedIdx + 1}/${totalQ}): Preparati al prossimo sfidante!`;
+                } else {
+                    // VITTORIA FINALE DELL'INTERA COPPA BOSS RUSH (5/5)!
+                    const isPantheon = bossRushRun.cupId === "pantheon";
+                    const trophyId = isPantheon ? "pantheon_crown" : "yawgmoth_will_tome";
+                    const trophyObj = RPG_ITEMS_DB[trophyId];
+                    const bonusGold = isPantheon ? 450 : 250;
+                    const bonusShards = isPantheon ? 8 : 5;
+                    const bonusTreas = isPantheon ? 4 : 2;
+                    const newTitle = isPantheon ? "Flagello del Pantheon" : "Campione dell'Eternità";
+
+                    const leadH = partyWithMvp.find(h => h.id === lastActiveHero.id) || partyWithMvp[0];
+                    if (leadH) {
+                        leadH.gold = (leadH.gold || 0) + bonusGold;
+                        leadH.arcaneShards = (leadH.arcaneShards || 0) + bonusShards;
+                        leadH.treasures = (leadH.treasures || 0) + bonusTreas;
+                        leadH.honorTitle = newTitle;
+                        if (trophyObj && !(leadH.inventory || []).some(it => it && it.id === trophyId)) {
+                            leadH.inventory = (leadH.inventory || []).concat([adaptLootForCharacter(trophyObj, leadH)]);
+                        }
+                    }
+
+                    const nextRec = Object.assign({}, bossRushRecord, {
+                        challengersWins: (bossRushRecord.challengersWins || 0) + (isPantheon ? 0 : 1),
+                        pantheonWins: (bossRushRecord.pantheonWins || 0) + (isPantheon ? 1 : 0)
+                    });
+                    setBossRushRecord(nextRec);
+                    try { localStorage.setItem("rpg_boss_rush_record", JSON.stringify(nextRec)); } catch (e) {}
+                    setBossRushRun(null);
+                    rogueliteRecoveryBanner += `\n🏆👑 BOSS RUSH COMPLETATA (5/5)! Ottieni **${trophyObj ? trophyObj.name : "Trofeo Mitico"}**, **+${bonusGold} 🪙**, **+${bonusShards} ✨ Scaglie**, **+${bonusTreas} 💎** e il Titolo A4 **«${newTitle}»**!`;
+                }
             }
 
            if (combatState.isCabalPitWave && combatState.isCabalPitWave >= 3) {
@@ -21004,37 +21179,172 @@
                   true
                 )}
 
-                    {/* MODALE FOSSA DELLA CABALA (MODALITÀ SURVIVAL A ONDATE) */}
+                    {/* MODALE FOSSA DELLA CABALA (SURVIVAL + MODALITÀ BOSS RUSH ZERO SPOILER) */}
                     {showCabalPitModal && renderDedicatedModal(
-                        <div className="bg-gray-900 border-4 border-purple-500 rounded-2xl p-4 shadow-2xl animate-fade space-y-3 text-center">
-                            <div className="flex justify-between items-center border-b border-gray-700 pb-2">
-                                <h3 className="text-purple-300 font-black text-sm uppercase">
-                                    🗼 La Fossa della Cabala — Arena Survival a Ondate (Record A4: Ondata {cabalPitRecord})
-                                </h3>
-                                <button onClick={() => setShowCabalPitModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
-                            </div>
-                            <p className="text-xs text-gray-300">
-                                Affronta ondate consecutive di mostri sempre più forti! Ogni 3 ondate vinte affronterai un Boss e riceverai una Benedizione curativa e Tesori. Il tuo Record verrà stampato sulla Scheda A4!
-                            </p>
-                            <div className="flex flex-wrap justify-center gap-2">
-                                <button
-                                    onClick={() => startCabalPitWave(1)}
-                                    className="bg-purple-600 hover:bg-purple-500 text-white font-black py-2.5 px-5 rounded-xl text-xs shadow-lg"
-                                >
-                                    ⚔️ Inizia Scalata (Ondata 1)
-                                </button>
-                                {cabalPitRecord >= 3 && (
-                                    <button
-                                        onClick={() => startCabalPitWave(cabalPitRecord)}
-                                        className="bg-amber-500 hover:bg-amber-400 text-black font-black py-2.5 px-5 rounded-xl text-xs shadow-lg"
-                                    >
-                                        🔥 Riprendi dal tuo Record (Ondata {cabalPitRecord})
-                                    </button>
-                                )}
-                            </div>
-                        </div>, () => setShowCabalPitModal(false), 
-                  true
-                )}
+                        (() => {
+                            const defeatedBossCount = getDefeatedUniqueBossKeys().length;
+                            const pantheonUnlocked = defeatedBossCount >= 20 || useMasterConsole;
+                            return (
+                                <div className="bg-gray-900 border-4 border-purple-500 rounded-2xl p-4 shadow-2xl animate-fade space-y-4 text-center">
+                                    <div className="flex justify-between items-center border-b border-gray-700 pb-2">
+                                        <h3 className="text-purple-300 font-black text-sm uppercase">
+                                            🗼 Arena della Cabala — Survival & Boss Rush
+                                        </h3>
+                                        <button onClick={() => setShowCabalPitModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                    </div>
+
+                                    {/* SEZIONE 1: SURVIVAL A ONDATE */}
+                                    <div className="bg-black/50 border border-purple-700/70 rounded-xl p-3 space-y-2">
+                                        <p className="text-xs font-black text-purple-300 uppercase">
+                                            🌊 Fossa Survival a Ondate (Record A4: Ondata {cabalPitRecord})
+                                        </p>
+                                        <p className="text-[11px] text-gray-300">
+                                            Ondate infinite con Boss ogni 3 round e benedizioni curative.
+                                        </p>
+                                        <div className="flex flex-wrap justify-center gap-2">
+                                            <button
+                                                onClick={() => startCabalPitWave(1)}
+                                                className="bg-purple-600 hover:bg-purple-500 text-white font-black py-2 px-4 rounded-xl text-xs shadow-lg active:scale-95"
+                                            >
+                                                ⚔️ Inizia Scalata (Ondata 1)
+                                            </button>
+                                            {cabalPitRecord >= 3 && (
+                                                <button
+                                                    onClick={() => startCabalPitWave(cabalPitRecord)}
+                                                    className="bg-amber-500 hover:bg-amber-400 text-black font-black py-2 px-4 rounded-xl text-xs shadow-lg active:scale-95"
+                                                >
+                                                    🔥 Riprendi (Ondata {cabalPitRecord})
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* SEZIONE 2: MODALITÀ BOSS RUSH (5 BOSS CONSECUTIVI — ZERO SPOILER) */}
+                                    <div className="bg-gradient-to-b from-red-950/70 to-slate-950 border-2 border-amber-400 rounded-xl p-3 space-y-2.5 text-left">
+                                        <div className="flex flex-wrap justify-between items-center gap-1">
+                                            <p className="text-xs font-black text-amber-300 uppercase">
+                                                🏆 Modalità Boss Rush (5 Boss di Fila • +35% PV tra gli scontri)
+                                            </p>
+                                            <span className="bg-black/70 border border-amber-500/70 text-amber-200 text-[10px] font-black px-2 py-0.5 rounded-full">
+                                                Boss Unici Battuti: {defeatedBossCount} / 20
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            {/* COPPA I: 5 BOSS MTG INEDITI (ZERO SPOILER) */}
+                                            <div className="bg-gray-950/90 border-2 border-red-500/80 rounded-xl p-3 flex flex-col justify-between gap-2">
+                                                <div className="space-y-1">
+                                                    <div className="flex justify-between items-center gap-1">
+                                                        <span className="text-xs font-black text-red-300">⚔️ Coppa I: Sfidanti dell'Eternità</span>
+                                                        <span className="text-[9px] font-black bg-emerald-700 text-white px-1.5 py-0.5 rounded">NO SPOILER</span>
+                                                    </div>
+                                                    <p className="text-[10px] text-gray-300 leading-snug">
+                                                        5 Leggende di Magic <b>esclusive</b> mai apparse nella Storia: <b>Yuriko</b>, <b>Kaalia</b>, <b>Gitrog</b>, <b>Niv-Mizzet</b> e <b>Yawgmoth</b>!
+                                                    </p>
+                                                    <p className="text-[10px] text-amber-300 font-bold">
+                                                        🎁 Premio: Volontà di Yawgmoth, +250🪙, +5✨, +2💎 {(bossRushRecord.challengersWins || 0) > 0 ? `• ✅ Vinta ×${bossRushRecord.challengersWins}` : ""}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    onClick={() => startBossRushCup("challengers")}
+                                                    className="w-full bg-red-600 hover:bg-red-500 text-white font-black py-2 rounded-lg text-xs uppercase shadow active:scale-95"
+                                                >
+                                                    ⚔️ Avvia Coppa I (5 Boss)
+                                                </button>
+                                            </div>
+
+                                            {/* COPPA II: PANTHEON DEI 20 (SBLOCCATA DOPO 20 BOSS UNICI) */}
+                                            <div className={`rounded-xl p-3 flex flex-col justify-between gap-2 border-2 ${pantheonUnlocked ? "bg-indigo-950/80 border-amber-300" : "bg-black/70 border-gray-700 opacity-75"}`}>
+                                                <div className="space-y-1">
+                                                    <div className="flex justify-between items-center gap-1">
+                                                        <span className="text-xs font-black text-amber-300">👑 Coppa II: Pantheon dei 20</span>
+                                                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${pantheonUnlocked ? "bg-amber-400 text-black" : "bg-gray-800 text-gray-400"}`}>
+                                                            {pantheonUnlocked ? "SBLOCCATA" : `🔒 ${defeatedBossCount}/20`}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[10px] text-gray-300 leading-snug">
+                                                        5 Boss casuali tra quelli che hai <b>già sconfitto</b> nella campagna, in versione potenziata (+15% e scala a ogni scontro)!
+                                                    </p>
+                                                    <p className="text-[10px] text-cyan-300 font-bold">
+                                                        🎁 Premio: Corona del Pantheon, +450🪙, +8✨, +4💎 {(bossRushRecord.pantheonWins || 0) > 0 ? `• 👑 Vinta ×${bossRushRecord.pantheonWins}` : ""}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    disabled={!pantheonUnlocked}
+                                                    onClick={() => startBossRushCup("pantheon")}
+                                                    className="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-gray-800 disabled:text-gray-500 text-black font-black py-2 rounded-lg text-xs uppercase shadow active:scale-95"
+                                                >
+                                                    {pantheonUnlocked ? "👑 Avvia Pantheon (5 Boss)" : `🔒 Batti ${Math.max(0, 20 - defeatedBossCount)} altri Boss`}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        () => setShowCabalPitModal(false),
+                        true
+                    )}
+
+                    {/* MODALE INTERVALLO TRA UN BOSS E L'ALTRO DELLA BOSS RUSH */}
+                    {bossRushRun && bossRushRun.waitingNext && !combatState && renderDedicatedModal(
+                        (() => {
+                            const nextIdx = bossRushRun.currentIdx + 1;
+                            const nextKey = bossRushRun.queue[nextIdx];
+                            const nextBoss = MTG_BESTIARY[nextKey];
+                            const nextArt = (bestiaryArtCache && bestiaryArtCache[nextKey])
+                                ? bestiaryArtCache[nextKey]
+                                : (MONSTER_SCRYFALL_MAP[nextKey] ? ("https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(MONSTER_SCRYFALL_MAP[nextKey]) + "&format=image&version=art_crop") : "./rpg_monster_default.png");
+
+                            return (
+                                <div className="bg-gradient-to-b from-slate-950 via-red-950/80 to-black border-4 border-amber-400 rounded-2xl p-4 text-white space-y-3 text-center shadow-2xl">
+                                    <span className="inline-block bg-amber-400 text-black text-[10px] font-black uppercase px-3 py-0.5 rounded-full">
+                                        {bossRushRun.cupName} — Progresso {nextIdx}/{bossRushRun.queue.length}
+                                    </span>
+                                    <p className="text-xs font-bold text-emerald-300">{bossRushRun.lastSummary}</p>
+
+                                    <div className="bg-black/65 border-2 border-red-500/80 rounded-xl overflow-hidden">
+                                        <div className="h-40 w-full relative bg-black">
+                                            <img
+                                                src={nextArt}
+                                                alt={nextBoss ? nextBoss.name : "Prossimo Boss"}
+                                                onError={(e) => { if (e.target.getAttribute("src") !== "./rpg_monster_default.png") e.target.src = "./rpg_monster_default.png"; }}
+                                                className="w-full h-full object-cover object-center"
+                                            />
+                                            <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/30" />
+                                            <p className="absolute bottom-2 left-3 right-3 text-base font-black text-amber-300 drop-shadow">
+                                                Prossimo Sfidante ({nextIdx + 1}/{bossRushRun.queue.length}): {nextBoss ? nextBoss.name : nextKey}
+                                            </p>
+                                        </div>
+                                        {nextBoss && (
+                                            <p className="p-2.5 text-[11px] text-gray-300 italic">{nextBoss.desc}</p>
+                                        )}
+                                    </div>
+
+                                    <p className="text-[11px] text-gray-300">
+                                        Puoi chiudere temporaneamente per usare Cibo/Cure dal pannello, poi clicca Avanti — oppure ritirati ora con il bottino parziale!
+                                    </p>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <button
+                                            onClick={() => launchBossRushStageFight(bossRushRun, nextIdx)}
+                                            className="bg-red-600 hover:bg-red-500 text-white font-black py-3 rounded-xl text-xs uppercase shadow-lg border border-red-300 active:scale-95"
+                                        >
+                                            ⚔️ Affronta Boss {nextIdx + 1}/{bossRushRun.queue.length} ➔
+                                        </button>
+                                        <button
+                                            onClick={retreatFromBossRush}
+                                            className="bg-gray-800 hover:bg-gray-700 text-amber-200 border border-amber-500/70 font-black py-3 rounded-xl text-xs uppercase active:scale-95"
+                                        >
+                                            🏃 Ritirati (+{(bossRushRun.currentIdx + 1) * 35}🪙, +{bossRushRun.currentIdx + 1}✨)
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        () => {},
+                        false
+                    )}
                   
                   
                     {/* MINI-SCHEDA EROE + RISERVA DI MANA + GRIMORIO 3 SLOT MAGIE */}
@@ -23203,6 +23513,11 @@
                             {cabalPitRecord > 0 && (
                                 <p className="font-black text-purple-900 text-[10px] border-t border-gray-300 pt-0.5">
                                     🗼 Record Fossa della Cabala: Ondata {cabalPitRecord}
+                                </p>
+                            )}
+                            {((bossRushRecord.challengersWins || 0) > 0 || (bossRushRecord.pantheonWins || 0) > 0) && (
+                                <p className="font-black text-red-900 text-[10px] border-t border-gray-300 pt-0.5">
+                                    🏆 Boss Rush: Sfidanti ×{bossRushRecord.challengersWins || 0} • Pantheon ×{bossRushRecord.pantheonWins || 0}
                                 </p>
                             )}
                             {storyFlags && Object.keys(STORY_FLAG_LABELS).some(fk => storyFlags[fk]) && (
