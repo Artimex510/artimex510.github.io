@@ -7886,98 +7886,204 @@
         };
 
         // ============================================================================
-        // --- ALBERO DEI TALENTI DELLA SCINTILLA (4 RAMI x 6 LIVELLI STILE DIABLO) ---
+        // --- ALBERO DEI TALENTI DELLA SCINTILLA 2.0 (STILE DIABLO + RELIQUIE)     ---
+        // --- 4 RAMI x 8 LIVELLI (1->2->4->4->4->2->1->PARAGON) + 4 RAMI SEGRETI   ---
         // ============================================================================
         const [showTalentsModal, setShowTalentsModal] = useState(false);
         const [activeTalentBranch, setActiveTalentBranch] = useState("martial");
+
+        const SPARK_GLYPHS_DROP_POOL = [
+            { id: "glyph_keld_titan", name: "🔥 Glifo del Titano di Keld", icon: "🔥", minLvl: 6, isGlyph: true, desc: "Catalizzatore forgiato nel sangue vulcanico di Keld." },
+            { id: "glyph_tolaria_leyline", name: "💧 Glifo della Leyline di Tolaria", icon: "💧", minLvl: 6, isGlyph: true, desc: "Cristallo temporale puro dell'Accademia di Urza." },
+            { id: "glyph_darksteel_heart", name: "🛡️ Glifo del Cuore di Darksteel", icon: "🛡️", minLvl: 7, isGlyph: true, desc: "Frammento indistruttibile estratto dal nucleo di Mirrodin." },
+            { id: "glyph_umezawa_shadow", name: "🗡️ Glifo dell'Ombra di Umezawa", icon: "🗡️", minLvl: 7, isGlyph: true, desc: "Sigillo kanji intriso di etere di Kamigawa." },
+            { id: "glyph_spark_mythic", name: "👑 Glifo Mitico della Cieca Eternità", icon: "👑", minLvl: 12, reqLegendary: true, isGlyph: true, desc: "Catalizzatore supremo dei Planeswalker (+Risonanza massima!)." }
+        ];
 
         const SPARK_TALENT_BRANCHES = {
             martial: {
                 id: "martial",
                 name: "Furia Marziale",
                 icon: "⚔️",
+                mainStat: "str",
                 accentBorder: "border-red-400",
-                accentBg: "from-red-950/90 via-orange-950/70 to-slate-950",
-                maxBranchPts: 15,
-                superBonusTitle: "👑 Signore della Guerra (100% Ramo)",
-                superBonusDesc: "+5 FOR, +4 AGI, +8 COS e Doppio Attacco permanente!",
+                accentBg: "from-red-950/90 via-orange-950/75 to-slate-950",
+                superBonusTitle: "👑 Signore della Guerra (100% Ramo Base)",
+                superBonusDesc: "+10 FOR, +8 AGI, +14 COS, +10 Danni fisici e Doppio Attacco!",
+                relicBranchTitle: "⚒️ Ramo Segreto: Forgia di Urza & Kaldra",
+                relicSuperTitle: "💥 Avatar della Guerra Eterna (100% Ramo Reliquia)",
+                relicSuperDesc: "+12 FOR, +12 COS, +16 Danni fisici e Critico 18–20 su FOR/AGI!",
+                pathLabels: ["Berserker", "Colosso", "Duellante", "Vortice"],
                 nodes: {
-                    root: { id: "m_root", name: "Tempra d'Acciaio", icon: "🗡️", maxRank: 2, requiresAny: [], desc: "+2 FOR e +1 COS per grado." },
-                    l2: { id: "m_l2", name: "Lama Brutale", icon: "🪓", maxRank: 2, requiresAny: ["m_root"], desc: "+3 Danni su attacchi FOR per grado." },
-                    r2: { id: "m_r2", name: "Guardia Marziale", icon: "🛡️", maxRank: 2, requiresAny: ["m_root"], desc: "+1 FOR, +2 AGI e +1 D20 su FOR/AGI per grado." },
-                    l3: { id: "m_l3", name: "Impatto Sismico", icon: "💥", maxRank: 1, requiresAny: ["m_l2"], desc: "+2 FOR e sblocca Travolgere." },
-                    r3: { id: "m_r3", name: "Scatto del Duellante", icon: "⚡", maxRank: 1, requiresAny: ["m_r2"], desc: "Sblocca Attacco Improvviso e Rapidità." },
-                    l4: { id: "m_l4", name: "Sete di Sangue", icon: "🩸", maxRank: 2, requiresAny: ["m_l3"], desc: "+2 FOR e +3 Danni fisici (FOR/AGI) per grado." },
-                    r4: { id: "m_r4", name: "Turbine d'Acciaio", icon: "🌀", maxRank: 2, requiresAny: ["m_r3"], desc: "+2 AGI e +2 Danni fisici (FOR/AGI) per grado." },
-                    l5: { id: "m_l5", name: "Furia Sanguinaria", icon: "👹", maxRank: 1, requiresAny: ["m_l4"], desc: "Critico su 19–20 con FOR e +5 Danni sui Critici." },
-                    r5: { id: "m_r5", name: "Danza delle Lame", icon: "🌪️", maxRank: 1, requiresAny: ["m_r4"], desc: "+2 FOR/AGI e sblocca Fendente (50% AoE su Pedine)." },
-                    apex: { id: "m_apex", name: "Colpo del Campione", icon: "🔥", maxRank: 1, requiresAny: ["m_l5", "m_r5"], desc: "+4 FOR, +2 AGI e +6 Danni su tutti gli attacchi FOR/AGI." }
+                    t1: { id: "m_t1", tier: 1, name: "Tempra d'Acciaio", icon: "🗡️", maxRank: 5, cost: 1, requiresAny: [], desc: "+1 FOR e +1 COS per grado." },
+                    t2a: { id: "m_t2_a", tier: 2, name: "Via del Titano", icon: "🪓", maxRank: 5, cost: 1, requiresAny: ["m_t1"], desc: "+2 FOR e +2 Danni FOR per grado." },
+                    t2b: { id: "m_t2_b", tier: 2, name: "Via del Maestro d'Armi", icon: "⚔️", maxRank: 5, cost: 1, requiresAny: ["m_t1"], desc: "+2 AGI e +1 D20 su FOR/AGI per grado." },
+
+                    t3a1: { id: "m_t3_a1", tier: 3, name: "Furia Incontrollata", icon: "💢", maxRank: 5, cost: 2, requiresAny: ["m_t2_a"], desc: "+1 FOR e +4 Danni FOR per grado." },
+                    t3a2: { id: "m_t3_a2", tier: 3, name: "Impatto Sismico", icon: "💥", maxRank: 5, cost: 2, requiresAny: ["m_t2_a"], desc: "+3 COS e +2 Danni fisici/gr. (Gr.3+: Travolgere)." },
+                    t3b1: { id: "m_t3_b1", tier: 3, name: "Stoccata Fulminea", icon: "⚡", maxRank: 5, cost: 2, requiresAny: ["m_t2_b"], desc: "+2 AGI e +2 D20 FOR/AGI/gr. (Gr.3+: Att. Improvviso)." },
+                    t3b2: { id: "m_t3_b2", tier: 3, name: "Turbine d'Acciaio", icon: "🌪️", maxRank: 5, cost: 2, requiresAny: ["m_t2_b"], desc: "+1 FOR/AGI e +3 Danni fisici/gr. (Gr.3+: Fendente)." },
+
+                    t4a1: { id: "m_t4_a1", tier: 4, name: "Sete di Sangue", icon: "🩸", maxRank: 4, cost: 2, requiresAny: ["m_t3_a1"], desc: "+3 Danni FOR e cura +2 PV su colpo FOR/AGI per grado." },
+                    t4a2: { id: "m_t4_a2", tier: 4, name: "Spaccascudi", icon: "🛡️", maxRank: 4, cost: 2, requiresAny: ["m_t3_a2"], desc: "+3 FOR, -1 Danno subito/gr. (Gr.2+: +2 D20 FOR)." },
+                    t4b1: { id: "m_t4_b1", tier: 4, name: "Passo Lampo", icon: "💨", maxRank: 4, cost: 2, requiresAny: ["m_t3_b1"], desc: "+2 AGI e +4 Danni Critici/gr. (Gr.2+: Rapidità)." },
+                    t4b2: { id: "m_t4_b2", tier: 4, name: "Lame Incrociate", icon: "⚔️", maxRank: 4, cost: 2, requiresAny: ["m_t3_b2"], desc: "+2 FOR, +2 AGI e +3 Danni fisici per grado." },
+
+                    t5a1: { id: "m_t5_a1", tier: 5, name: "Ira Sanguinaria", icon: "👹", maxRank: 3, cost: 3, requiresAny: ["m_t4_a1"], desc: "+6 Danni Critici/gr. • Gr.1 Crit 19–20, Gr.3 Crit 18–20 FOR!" },
+                    t5a2: { id: "m_t5_a2", tier: 5, name: "Pugno di Keld", icon: "🔥", maxRank: 3, cost: 3, requiresAny: ["m_t4_a2"], desc: "+4 FOR e +4 COS per grado (Gr.2+: Esaltato)." },
+                    t5b1: { id: "m_t5_b1", tier: 5, name: "Riflesso Mortale", icon: "🎯", maxRank: 3, cost: 3, requiresAny: ["m_t4_b1"], desc: "+3 D20 FOR/AGI e +4 Danni/gr. (Gr.2+: Crit 19–20 AGI)." },
+                    t5b2: { id: "m_t5_b2", tier: 5, name: "Tempesta di Lame", icon: "🌀", maxRank: 3, cost: 3, requiresAny: ["m_t4_b2"], desc: "+5 Danni fisici per grado (Gr.2+: Doppio Attacco)." },
+
+                    t6l: { id: "m_t6_l", tier: 6, name: "Dominio Conquistatore", icon: "👑", maxRank: 3, cost: 3, requiresAny: ["m_t5_a1", "m_t5_a2"], desc: "+5 FOR, +4 COS e +5 Danni FOR per grado." },
+                    t6r: { id: "m_t6_r", tier: 6, name: "Eleganza Letale", icon: "⚡", maxRank: 3, cost: 3, requiresAny: ["m_t5_b1", "m_t5_b2"], desc: "+5 AGI, +5 Danni fisici e +2 D20 per grado." },
+
+                    t7: { id: "m_t7", tier: 7, name: "Campione di Dominaria", icon: "🏆", maxRank: 3, cost: 4, requiresAny: ["m_t6_l", "m_t6_r"], desc: "+6 FOR, +4 AGI, +6 COS e +10 Danni fisici per grado." },
+                    t8: { id: "m_t8", tier: 8, isParagon: true, name: "Paragon: Ascensione Bellica", icon: "♾️", maxRank: 10, cost: 5, requiresAny: ["m_t7"], desc: "Nodo Endgame: +3 FOR, +2 AGI, +4 COS e +4 Danni fisici per grado." },
+
+                    // RAMO SEGRETO SBLOCCATO DALLA RELIQUIA INCASTONATA
+                    rel1: { id: "m_rel_1", tier: 9, isRelicNode: true, name: "Tempra della Reliquia", icon: "💎", maxRank: 3, cost: 3, requiresAny: [], desc: "+5 FOR, +5 COS e +6 Danni fisici per grado." },
+                    rel2a: { id: "m_rel_2a", tier: 10, isRelicNode: true, name: "Fiamma di Embercleave", icon: "🔥", maxRank: 3, cost: 4, requiresAny: ["m_rel_1"], desc: "+5 Danni FOR, +8 Danni Critici/gr. e Doppio Attacco." },
+                    rel2b: { id: "m_rel_2b", tier: 10, isRelicNode: true, name: "Armatura di Argentum", icon: "🛡️", maxRank: 3, cost: 4, requiresAny: ["m_rel_1"], desc: "-3 Danni subiti, +8 COS/gr. e Indistruttibile." },
+                    rel3a: { id: "m_rel_3a", tier: 11, isRelicNode: true, name: "Colpo Sterminamondi", icon: "💥", maxRank: 3, cost: 5, requiresAny: ["m_rel_2a"], desc: "+8 FOR, +12 Danni fisici e +10 Danni Critici per grado." },
+                    rel3b: { id: "m_rel_3b", tier: 11, isRelicNode: true, name: "Immortale di Kaldra", icon: "👑", maxRank: 3, cost: 5, requiresAny: ["m_rel_2b"], desc: "+6 FOR/AGI, +10 COS/gr., Indomabile e Legame Vitale." }
                 }
             },
             arcane: {
                 id: "arcane",
                 name: "Maestria Arcana",
                 icon: "🔮",
+                mainStat: "mag",
                 accentBorder: "border-cyan-400",
                 accentBg: "from-indigo-950/90 via-blue-950/75 to-slate-950",
-                maxBranchPts: 15,
-                superBonusTitle: "👑 Avatar del Mana (100% Ramo)",
-                superBonusDesc: "+6 MAG, +8 COS, +1 Mana extra a ogni nodo e Legame Vitale!",
+                superBonusTitle: "👑 Avatar del Mana (100% Ramo Base)",
+                superBonusDesc: "+12 MAG, +14 COS, +10 Danni MAG, +1 Mana a nodo e Legame Vitale!",
+                relicBranchTitle: "📖 Ramo Segreto: Grimorio dell'Eternità",
+                relicSuperTitle: "🌌 Coscienza Onnisciente (100% Ramo Reliquia)",
+                relicSuperDesc: "+14 MAG, +12 COS, +16 Danni MAG e Critico 18–20 su MAG!",
+                pathLabels: ["Piromante", "Cronomante", "Canalizzatore", "Taumaturgo"],
                 nodes: {
-                    root: { id: "a_root", name: "Pozzo di Mana", icon: "💧", maxRank: 2, requiresAny: [], desc: "+2 MAG e +1 COS per grado." },
-                    l2: { id: "a_l2", name: "Risonanza Distruttiva", icon: "⚡", maxRank: 2, requiresAny: ["a_root"], desc: "+4 Danni su attacchi MAG per grado." },
-                    r2: { id: "a_r2", name: "Flusso delle Leyline", icon: "🌌", maxRank: 2, requiresAny: ["a_root"], desc: "+2 COS per grado e +1 Mana extra agli spostamenti (gr. 2: sempre!)." },
-                    l3: { id: "a_l3", name: "Velo Penetrante", icon: "👁️", maxRank: 1, requiresAny: ["a_l2"], desc: "+2 MAG e +2 al D20 sugli attacchi MAG." },
-                    r3: { id: "a_r3", name: "Balsamo Arcano", icon: "💚", maxRank: 1, requiresAny: ["a_r2"], desc: "+2 MAG e +5 PV extra a tutte le cure D8." },
-                    l4: { id: "a_l4", name: "Tempesta d'Etere", icon: "🌩️", maxRank: 2, requiresAny: ["a_l3"], desc: "+2 MAG e +3 Danni MAG per grado." },
-                    r4: { id: "a_r4", name: "Scudo Runico", icon: "🔷", maxRank: 2, requiresAny: ["a_r3"], desc: "+3 COS e -1 Danno subito per grado." },
-                    l5: { id: "a_l5", name: "Esplosione Sintonizzata", icon: "☣️", maxRank: 1, requiresAny: ["a_l4"], desc: "Critico su 19–20 con MAG e sblocca Proliferare." },
-                    r5: { id: "a_r5", name: "Grazia del Saggio", icon: "☀️", maxRank: 1, requiresAny: ["a_r4"], desc: "+4 PV curati a ogni colpo MAG a segno e sblocca Cautela." },
-                    apex: { id: "a_apex", name: "Arcimago della Scintilla", icon: "✨", maxRank: 1, requiresAny: ["a_l5", "a_r5"], desc: "+5 MAG, +5 Danni MAG e sblocca Imbloccabile." }
+                    t1: { id: "a_t1", tier: 1, name: "Pozzo di Mana", icon: "💧", maxRank: 5, cost: 1, requiresAny: [], desc: "+1 MAG e +1 COS per grado." },
+                    t2a: { id: "a_t2_a", tier: 2, name: "Via della Distruzione", icon: "⚡", maxRank: 5, cost: 1, requiresAny: ["a_t1"], desc: "+2 MAG e +3 Danni MAG per grado." },
+                    t2b: { id: "a_t2_b", tier: 2, name: "Via delle Leyline", icon: "🌌", maxRank: 5, cost: 1, requiresAny: ["a_t1"], desc: "+1 MAG, +2 COS e +2 PV alle Cure D8 per grado." },
+
+                    t3a1: { id: "a_t3_a1", tier: 3, name: "Vampa di Shiv", icon: "🔥", maxRank: 5, cost: 2, requiresAny: ["a_t2_a"], desc: "+1 MAG e +4 Danni MAG per grado." },
+                    t3a2: { id: "a_t3_a2", tier: 3, name: "Velo Penetrante", icon: "👁️", maxRank: 5, cost: 2, requiresAny: ["a_t2_a"], desc: "+2 MAG e +2 D20 MAG/gr. (Gr.3+: Imbloccabile)." },
+                    t3b1: { id: "a_t3_b1", tier: 3, name: "Flusso delle Leyline", icon: "🌀", maxRank: 5, cost: 2, requiresAny: ["a_t2_b"], desc: "+2 COS/gr. • Gr.2/4/5: +1/+2 Mana extra a ogni nodo!" },
+                    t3b2: { id: "a_t3_b2", tier: 3, name: "Balsamo di Serra", icon: "💚", maxRank: 5, cost: 2, requiresAny: ["a_t2_b"], desc: "+2 MAG, +2 COS e +3 PV alle Cure D8 per grado." },
+
+                    t4a1: { id: "a_t4_a1", tier: 4, name: "Tempesta d'Etere", icon: "🌩️", maxRank: 4, cost: 2, requiresAny: ["a_t3_a1"], desc: "+3 MAG e +4 Danni MAG per grado." },
+                    t4a2: { id: "a_t4_a2", tier: 4, name: "Distorcere il Tempo", icon: "⏳", maxRank: 4, cost: 2, requiresAny: ["a_t3_a2"], desc: "+2 MAG e +4 Danni Critici/gr. (Gr.2+: Rapidità)." },
+                    t4b1: { id: "a_t4_b1", tier: 4, name: "Scudo Runico", icon: "🔷", maxRank: 4, cost: 2, requiresAny: ["a_t3_b1"], desc: "+4 COS e -1 Danno subito/gr. (Gr.2+: Egida)." },
+                    t4b2: { id: "a_t4_b2", tier: 4, name: "Grazia del Saggio", icon: "☀️", maxRank: 4, cost: 2, requiresAny: ["a_t3_b2"], desc: "+2 MAG e cura +3 PV su ogni colpo MAG per grado." },
+
+                    t5a1: { id: "a_t5_a1", tier: 5, name: "Esplosione Sintonizzata", icon: "☣️", maxRank: 3, cost: 3, requiresAny: ["a_t4_a1"], desc: "+6 Danni Critici/gr. • Gr.1 Crit 19–20, Gr.3 Crit 18–20 MAG!" },
+                    t5a2: { id: "a_t5_a2", tier: 5, name: "Sovraccarico Tolaria", icon: "📘", maxRank: 3, cost: 3, requiresAny: ["a_t4_a2"], desc: "+4 MAG e +3 D20 MAG/gr. (Gr.2+: Proliferare)." },
+                    t5b1: { id: "a_t5_b1", tier: 5, name: "Manto di Aetherflux", icon: "🛡️", maxRank: 3, cost: 3, requiresAny: ["a_t4_b1"], desc: "+5 COS e -2 Danni subiti/gr. (Gr.2+: Cautela)." },
+                    t5b2: { id: "a_t5_b2", tier: 5, name: "Benedizione Divina", icon: "✨", maxRank: 3, cost: 3, requiresAny: ["a_t4_b2"], desc: "+6 PV Cure D8 e +4 PV su colpo MAG/gr. (Gr.2+: Leg. Vitale)." },
+
+                    t6l: { id: "a_t6_l", tier: 6, name: "Cataclisma Arcano", icon: "☄️", maxRank: 3, cost: 3, requiresAny: ["a_t5_a1", "a_t5_a2"], desc: "+5 MAG e +7 Danni MAG per grado." },
+                    t6r: { id: "a_t6_r", tier: 6, name: "Fonte Eterna", icon: "🌟", maxRank: 3, cost: 3, requiresAny: ["a_t5_b1", "a_t5_b2"], desc: "+4 MAG, +7 COS per grado e +1 Mana extra a nodo." },
+
+                    t7: { id: "a_t7", tier: 7, name: "Arcimago della Scintilla", icon: "✨", maxRank: 3, cost: 4, requiresAny: ["a_t6_l", "a_t6_r"], desc: "+7 MAG, +6 COS, +10 Danni MAG/gr., Imbloccabile e Proliferare." },
+                    t8: { id: "a_t8", tier: 8, isParagon: true, name: "Paragon: Ascensione Arcana", icon: "♾️", maxRank: 10, cost: 5, requiresAny: ["a_t7"], desc: "Nodo Endgame: +4 MAG, +4 COS e +5 Danni MAG per grado." },
+
+                    rel1: { id: "a_rel_1", tier: 9, isRelicNode: true, name: "Cuore del Mirari", icon: "💎", maxRank: 3, cost: 3, requiresAny: [], desc: "+5 MAG, +5 COS e +7 Danni MAG per grado." },
+                    rel2a: { id: "a_rel_2a", tier: 10, isRelicNode: true, name: "Furia di Nicol Bolas", icon: "🐉", maxRank: 3, cost: 4, requiresAny: ["a_rel_1"], desc: "+6 Danni MAG, +10 Danni Critici e +1 Veleno su colpo MAG/gr." },
+                    rel2b: { id: "a_rel_2b", tier: 10, isRelicNode: true, name: "Luce dell'Eredità", icon: "☀️", maxRank: 3, cost: 4, requiresAny: ["a_rel_1"], desc: "+8 PV Cure D8, +5 PV su colpo MAG e +6 COS per grado." },
+                    rel3a: { id: "a_rel_3a", tier: 11, isRelicNode: true, name: "Singolarità Planare", icon: "🌌", maxRank: 3, cost: 5, requiresAny: ["a_rel_2a"], desc: "+9 MAG, +14 Danni MAG per grado e Doppio Attacco." },
+                    rel3b: { id: "a_rel_3b", tier: 11, isRelicNode: true, name: "Avatar Omniscienza", icon: "👑", maxRank: 3, cost: 5, requiresAny: ["a_rel_2b"], desc: "+6 MAG, +10 COS, -3 Danni subiti/gr. e Indomabile." }
                 }
             },
             warden: {
                 id: "warden",
                 name: "Domatore & Difesa",
                 icon: "🛡️",
+                mainStat: "con",
                 accentBorder: "border-emerald-400",
-                accentBg: "from-emerald-950/90 via-teal-950/70 to-slate-950",
-                maxBranchPts: 15,
-                superBonusTitle: "👑 Guardiano Eterno (100% Ramo)",
-                superBonusDesc: "+4 FOR/AGI/MAG, +12 COS, -3 Danni subiti extra e +10 Danni Cavalcatura!",
+                accentBg: "from-emerald-950/90 via-teal-950/75 to-slate-950",
+                superBonusTitle: "👑 Guardiano Eterno (100% Ramo Base)",
+                superBonusDesc: "+6 FOR/AGI/MAG, +24 COS, -5 Danni subiti e +18 Danni Cavalcatura!",
+                relicBranchTitle: "🏰 Ramo Segreto: Santuario di Darksteel",
+                relicSuperTitle: "🐉 Imperatore Indistruttibile (100% Ramo Reliquia)",
+                relicSuperDesc: "+30 COS, -6 Danni subiti, +25 Danni Cavalcatura e +15 Famiglio!",
+                pathLabels: ["Fortezza", "Paladino", "Cav. Draghi", "Cust. Famigli"],
                 nodes: {
-                    root: { id: "w_root", name: "Pelle di Darksteel", icon: "🪨", maxRank: 2, requiresAny: [], desc: "+4 COS (+Salute max) per grado." },
-                    l2: { id: "w_l2", name: "Bastione Vivente", icon: "🏰", maxRank: 2, requiresAny: ["w_root"], desc: "-2 Danni subiti da nemici/pedine e +2 COS per grado." },
-                    r2: { id: "w_r2", name: "Legame del Domatore", icon: "🐎", maxRank: 2, requiresAny: ["w_root"], desc: "+5 Danni alla Cavalcatura e +2 al D20 Addestramento per grado." },
-                    l3: { id: "w_l3", name: "Scudo di Serra", icon: "☀️", maxRank: 1, requiresAny: ["w_l2"], desc: "+2 COS e sblocca Egida (-3 danni subiti)." },
-                    r3: { id: "w_r3", name: "Richiamo Selvaggio", icon: "🐾", maxRank: 1, requiresAny: ["w_r2"], desc: "+3 COS e +4 Danni agli attacchi del Famiglio." },
-                    l4: { id: "w_l4", name: "Corazza Vivente", icon: "⛓️", maxRank: 2, requiresAny: ["w_l3"], desc: "+3 COS e +1 FOR/MAG per grado." },
-                    r4: { id: "w_r4", name: "Sella da Guerra", icon: "🦅", maxRank: 2, requiresAny: ["w_r3"], desc: "+6 Danni alla Cavalcatura e +2 FOR/AGI per grado." },
-                    l5: { id: "w_l5", name: "Baluardo Sacro", icon: "⚜️", maxRank: 1, requiresAny: ["w_l4"], desc: "Sblocca Cautela (dimezza danni) e -2 Danni subiti extra." },
-                    r5: { id: "w_r5", name: "Furia del Branco", icon: "🐉", maxRank: 1, requiresAny: ["w_r4"], desc: "+8 Danni e +6 PV curati quando la Cavalcatura attacca." },
-                    apex: { id: "w_apex", name: "Egida Immortale", icon: "💎", maxRank: 1, requiresAny: ["w_l5", "w_r5"], desc: "+6 COS, sblocca Indomabile (rialzo da 0 PV) e Indistruttibile." }
+                    t1: { id: "w_t1", tier: 1, name: "Pelle di Darksteel", icon: "🪨", maxRank: 5, cost: 1, requiresAny: [], desc: "+3 COS (+Salute Max) per grado." },
+                    t2a: { id: "w_t2_a", tier: 2, name: "Via del Bastione", icon: "🏰", maxRank: 5, cost: 1, requiresAny: ["w_t1"], desc: "+3 COS e -1 Danno subito per grado." },
+                    t2b: { id: "w_t2_b", tier: 2, name: "Via del Domatore", icon: "🐎", maxRank: 5, cost: 1, requiresAny: ["w_t1"], desc: "+2 COS, +4 Danni Cavalcatura e +1 Addestramento per grado." },
+
+                    t3a1: { id: "w_t3_a1", tier: 3, name: "Corazza di Mithril", icon: "⛓️", maxRank: 5, cost: 2, requiresAny: ["w_t2_a"], desc: "+3 COS e -2 Danni subiti per grado." },
+                    t3a2: { id: "w_t3_a2", tier: 3, name: "Scudo di Serra", icon: "☀️", maxRank: 5, cost: 2, requiresAny: ["w_t2_a"], desc: "+2 FOR e +4 COS per grado (Gr.3+: Egida)." },
+                    t3b1: { id: "w_t3_b1", tier: 3, name: "Sella da Guerra", icon: "🦅", maxRank: 5, cost: 2, requiresAny: ["w_t2_b"], desc: "+2 FOR/AGI e +6 Danni Cavalcatura per grado." },
+                    t3b2: { id: "w_t3_b2", tier: 3, name: "Richiamo Selvaggio", icon: "🐾", maxRank: 5, cost: 2, requiresAny: ["w_t2_b"], desc: "+3 COS e +4 Danni agli attacchi del Famiglio per grado." },
+
+                    t4a1: { id: "w_t4_a1", tier: 4, name: "Muro Vivente", icon: "🧱", maxRank: 4, cost: 2, requiresAny: ["w_t3_a1"], desc: "+5 COS e -2 Danni subiti per grado." },
+                    t4a2: { id: "w_t4_a2", tier: 4, name: "Aura Consacrata", icon: "✨", maxRank: 4, cost: 2, requiresAny: ["w_t3_a2"], desc: "+2 FOR/MAG, +3 COS e +4 PV alle Cure D8 per grado." },
+                    t4b1: { id: "w_t4_b1", tier: 4, name: "Furia del Branco", icon: "🐉", maxRank: 4, cost: 2, requiresAny: ["w_t3_b1"], desc: "+7 Danni e +4 PV curati in carica alla Cavalcatura per grado." },
+                    t4b2: { id: "w_t4_b2", tier: 4, name: "Patto del Branco", icon: "🐺", maxRank: 4, cost: 2, requiresAny: ["w_t3_b2"], desc: "+2 FOR/AGI/MAG e +5 Danni Famiglio per grado." },
+
+                    t5a1: { id: "w_t5_a1", tier: 5, name: "Baluardo Indistruttibile", icon: "⚜️", maxRank: 3, cost: 3, requiresAny: ["w_t4_a1"], desc: "+6 COS e -3 Danni subiti/gr. (Gr.2+: Indistruttibile)." },
+                    t5a2: { id: "w_t5_a2", tier: 5, name: "Giudizio di Avacyn", icon: "👼", maxRank: 3, cost: 3, requiresAny: ["w_t4_a2"], desc: "+4 FOR/MAG e +5 COS/gr. (Gr.2+: Cautela ed Esaltato)." },
+                    t5b1: { id: "w_t5_b1", tier: 5, name: "Signore dei Cieli", icon: "✈️", maxRank: 3, cost: 3, requiresAny: ["w_t4_b1"], desc: "+10 Danni Cavalc., +3 Addestr. e +5 PV su carica per grado." },
+                    t5b2: { id: "w_t5_b2", tier: 5, name: "Legione di Kaldra", icon: "⚔️", maxRank: 3, cost: 3, requiresAny: ["w_t4_b2"], desc: "+8 Danni Famiglio e +5 COS/gr. (Gr.2+: Travolgere)." },
+
+                    t6l: { id: "w_t6_l", tier: 6, name: "Titano Inamovibile", icon: "🏛️", maxRank: 3, cost: 3, requiresAny: ["w_t5_a1", "w_t5_a2"], desc: "+10 COS, -3 Danni subiti e +3 FOR/MAG per grado." },
+                    t6r: { id: "w_t6_r", tier: 6, name: "Sovrano delle Bestie", icon: "🦁", maxRank: 3, cost: 3, requiresAny: ["w_t5_b1", "w_t5_b2"], desc: "+12 Danni Cavalcatura, +8 Danni Famiglio e +6 COS per grado." },
+
+                    t7: { id: "w_t7", tier: 7, name: "Egida Immortale", icon: "💎", maxRank: 3, cost: 4, requiresAny: ["w_t6_l", "w_t6_r"], desc: "+12 COS, -3 Danni subiti, +5 FOR/AGI/MAG/gr., Indomabile e Indistruttibile." },
+                    t8: { id: "w_t8", tier: 8, isParagon: true, name: "Paragon: Ascensione Guardiano", icon: "♾️", maxRank: 10, cost: 5, requiresAny: ["w_t7"], desc: "Nodo Endgame: +8 COS, -1 Danno subito, +5 Cavalc. e +3 Famiglio/gr." },
+
+                    rel1: { id: "w_rel_1", tier: 9, isRelicNode: true, name: "Cuore di Darksteel", icon: "💎", maxRank: 3, cost: 3, requiresAny: [], desc: "+10 COS, -3 Danni subiti e +8 Danni Cavalcatura per grado." },
+                    rel2a: { id: "w_rel_2a", tier: 10, isRelicNode: true, name: "Colosso di Blightsteel", icon: "🤖", maxRank: 3, cost: 4, requiresAny: ["w_rel_1"], desc: "+14 COS, -4 Danni subiti/gr., Cautela ed Egida." },
+                    rel2b: { id: "w_rel_2b", tier: 10, isRelicNode: true, name: "Ur-Drago Compagno", icon: "🐉", maxRank: 3, cost: 4, requiresAny: ["w_rel_1"], desc: "+16 Danni Cavalc., +10 Famiglio e +8 PV su carica per grado." },
+                    rel3a: { id: "w_rel_3a", tier: 11, isRelicNode: true, name: "Bastione del Multiverso", icon: "🏰", maxRank: 3, cost: 5, requiresAny: ["w_rel_2a"], desc: "+20 COS, -5 Danni subiti, +6 FOR/AGI/MAG/gr. e Legame Vitale." },
+                    rel3b: { id: "w_rel_3b", tier: 11, isRelicNode: true, name: "Imperatore delle Fiere", icon: "👑", maxRank: 3, cost: 5, requiresAny: ["w_rel_2b"], desc: "+24 Danni Cavalc., +15 Famiglio, +8 FOR/AGI/gr. e Fendente." }
                 }
             },
             shadow: {
                 id: "shadow",
                 name: "Ombra & Fortuna",
                 icon: "🗡️",
+                mainStat: "agi",
                 accentBorder: "border-purple-400",
-                accentBg: "from-purple-950/90 via-fuchsia-950/65 to-slate-950",
-                maxBranchPts: 15,
-                superBonusTitle: "👑 Re dei Ladri (100% Ramo)",
-                superBonusDesc: "+6 AGI, +4 FOR, +6 COS, Attacco Improvviso, Legame Vitale e +12 🪙 a ogni colpo!",
+                accentBg: "from-purple-950/90 via-fuchsia-950/70 to-slate-950",
+                superBonusTitle: "👑 Re dei Ladri (100% Ramo Base)",
+                superBonusDesc: "+12 AGI, +8 FOR, +12 COS, +18 🪙 a colpo, Att. Improvviso e Legame Vitale!",
+                relicBranchTitle: "🪙 Ramo Segreto: Tesoro di Krark & Umezawa",
+                relicSuperTitle: "🌑 Ombra del Multiverso (100% Ramo Reliquia)",
+                relicSuperDesc: "+14 AGI, +16 Danni AGI, +25 🪙 a colpo e Critico 18–20 su AGI!",
+                pathLabels: ["Assassino", "Ombra Dimir", "Predone", "Acrobata"],
                 nodes: {
-                    root: { id: "s_root", name: "Riflessi Felini", icon: "🐱", maxRank: 2, requiresAny: [], desc: "+2 AGI e +1 FOR per grado." },
-                    l2: { id: "s_l2", name: "Lame Intinte", icon: "🧪", maxRank: 2, requiresAny: ["s_root"], desc: "+3 Danni AGI per grado (al grado 2: +1 Veleno su colpo AGI)." },
-                    r2: { id: "s_r2", name: "Mani Leste", icon: "🪙", maxRank: 2, requiresAny: ["s_root"], desc: "+2 AGI e ruba +5 🪙 per grado a ogni colpo AGI a segno!" },
-                    l3: { id: "s_l3", name: "Colpo nell'Ombra", icon: "🌑", maxRank: 1, requiresAny: ["s_l2"], desc: "+2 al D20 su AGI e sblocca Imbloccabile." },
-                    r3: { id: "s_r3", name: "Passo Fantasma", icon: "💨", maxRank: 1, requiresAny: ["s_r2"], desc: "-2 Danni subiti e sblocca Rapidità." },
-                    l4: { id: "s_l4", name: "Punto Vitale", icon: "🎯", maxRank: 2, requiresAny: ["s_l3"], desc: "+2 AGI e +3 Danni AGI per grado." },
-                    r4: { id: "s_r4", name: "Istinto del Cacciatore", icon: "🏹", maxRank: 2, requiresAny: ["s_r3"], desc: "+2 FOR/AGI e +2 al D20 su AGI per grado." },
-                    l5: { id: "s_l5", name: "Marchio Letale", icon: "☠️", maxRank: 1, requiresAny: ["s_l4"], desc: "Critico su 19–20 con AGI e sblocca Tocco Letale." },
-                    r5: { id: "s_r5", name: "Sussurro di Ragavan", icon: "🐒", maxRank: 1, requiresAny: ["s_r4"], desc: "+10 🪙 extra su ogni Critico e sblocca Esaltato." },
-                    apex: { id: "s_apex", name: "Signore delle Ombre", icon: "🦇", maxRank: 1, requiresAny: ["s_l5", "s_r5"], desc: "+5 AGI, +6 Danni AGI e sblocca Infettare." }
+                    t1: { id: "s_t1", tier: 1, name: "Riflessi Felini", icon: "🐱", maxRank: 5, cost: 1, requiresAny: [], desc: "+1 AGI e +1 FOR per grado." },
+                    t2a: { id: "s_t2_a", tier: 2, name: "Via del Veleno", icon: "🧪", maxRank: 5, cost: 1, requiresAny: ["s_t1"], desc: "+2 AGI e +3 Danni AGI per grado." },
+                    t2b: { id: "s_t2_b", tier: 2, name: "Via della Fortuna", icon: "🪙", maxRank: 5, cost: 1, requiresAny: ["s_t1"], desc: "+2 AGI e ruba +4 🪙 su ogni colpo AGI per grado." },
+
+                    t3a1: { id: "s_t3_a1", tier: 3, name: "Lame Intinte", icon: "☠️", maxRank: 5, cost: 2, requiresAny: ["s_t2_a"], desc: "+4 Danni AGI/gr. • Gr.2/4/5: +1/+2/+3 Veleno su colpo AGI!" },
+                    t3a2: { id: "s_t3_a2", tier: 3, name: "Colpo nell'Ombra", icon: "🌑", maxRank: 5, cost: 2, requiresAny: ["s_t2_a"], desc: "+2 AGI e +2 D20 AGI/gr. (Gr.3+: Imbloccabile)." },
+                    t3b1: { id: "s_t3_b1", tier: 3, name: "Mani Leste di Ragavan", icon: "🐒", maxRank: 5, cost: 2, requiresAny: ["s_t2_b"], desc: "+2 FOR/AGI e ruba +6 🪙 su colpo AGI per grado." },
+                    t3b2: { id: "s_t3_b2", tier: 3, name: "Passo Fantasma", icon: "💨", maxRank: 5, cost: 2, requiresAny: ["s_t2_b"], desc: "+2 AGI e -2 Danni subiti/gr. (Gr.3+: Rapidità)." },
+
+                    t4a1: { id: "s_t4_a1", tier: 4, name: "Punto Vitale", icon: "🎯", maxRank: 4, cost: 2, requiresAny: ["s_t3_a1"], desc: "+3 AGI e +4 Danni AGI per grado." },
+                    t4a2: { id: "s_t4_a2", tier: 4, name: "Ninjutsu Mortale", icon: "🥷", maxRank: 4, cost: 2, requiresAny: ["s_t3_a2"], desc: "+2 D20 AGI e +5 Danni Critici per grado." },
+                    t4b1: { id: "s_t4_b1", tier: 4, name: "Bottino Dorato", icon: "💰", maxRank: 4, cost: 2, requiresAny: ["s_t3_b1"], desc: "+3 AGI, +2 FOR e +8 🪙 extra sui Critici per grado." },
+                    t4b2: { id: "s_t4_b2", tier: 4, name: "Istinto Cacciatore", icon: "🏹", maxRank: 4, cost: 2, requiresAny: ["s_t3_b2"], desc: "+2 D20 AGI, +3 COS e -1 Danno subito per grado." },
+
+                    t5a1: { id: "s_t5_a1", tier: 5, name: "Marchio Letale", icon: "💀", maxRank: 3, cost: 3, requiresAny: ["s_t4_a1"], desc: "+6 Danni Critici/gr. • Gr.1 Crit 19–20, Gr.3 Crit 18–20 AGI + Tocco Letale!" },
+                    t5a2: { id: "s_t5_a2", tier: 5, name: "Spettro di Kamigawa", icon: "👻", maxRank: 3, cost: 3, requiresAny: ["s_t4_a2"], desc: "+5 AGI e +5 Danni AGI/gr. (Gr.2+: Attacco Improvviso)." },
+                    t5b1: { id: "s_t5_b1", tier: 5, name: "Sussurro di Ragavan", icon: "👑", maxRank: 3, cost: 3, requiresAny: ["s_t4_b1"], desc: "+12 🪙 a ogni colpo e +15 🪙 sui Critici/gr. (Gr.2+: Esaltato)." },
+                    t5b2: { id: "s_t5_b2", tier: 5, name: "Miraggio Sfuggente", icon: "✨", maxRank: 3, cost: 3, requiresAny: ["s_t4_b2"], desc: "+4 AGI, +4 COS e -3 Danni subiti/gr. (Gr.2+: Legame Vitale)." },
+
+                    t6l: { id: "s_t6_l", tier: 6, name: "Signore delle Ombre", icon: "🦇", maxRank: 3, cost: 3, requiresAny: ["s_t5_a1", "s_t5_a2"], desc: "+6 AGI, +7 Danni AGI/gr. e Infettare." },
+                    t6r: { id: "s_t6_r", tier: 6, name: "Re dei Ladri", icon: "💎", maxRank: 3, cost: 3, requiresAny: ["s_t5_b1", "s_t5_b2"], desc: "+5 FOR/AGI, +5 COS e +15 🪙 a ogni colpo per grado." },
+
+                    t7: { id: "s_t7", tier: 7, name: "Spettro del Multiverso", icon: "🌑", maxRank: 3, cost: 4, requiresAny: ["s_t6_l", "s_t6_r"], desc: "+8 AGI, +10 Danni AGI, +6 Crit/gr., Imbloccabile e Tocco Letale." },
+                    t8: { id: "s_t8", tier: 8, isParagon: true, name: "Paragon: Ascensione Ombra", icon: "♾️", maxRank: 10, cost: 5, requiresAny: ["s_t7"], desc: "Nodo Endgame: +4 AGI, +2 FOR, +5 Danni AGI e +5 🪙 a colpo/gr." },
+
+                    rel1: { id: "s_rel_1", tier: 9, isRelicNode: true, name: "Lama di Umezawa", icon: "💎", maxRank: 3, cost: 3, requiresAny: [], desc: "+6 AGI, +7 Danni AGI e cura +4 PV su colpo AGI per grado." },
+                    rel2a: { id: "s_rel_2a", tier: 10, isRelicNode: true, name: "Veleno di Phyrexia", icon: "☣️", maxRank: 3, cost: 4, requiresAny: ["s_rel_1"], desc: "+8 Danni AGI, +2 Veleno su colpo AGI/gr. e Proliferare." },
+                    rel2b: { id: "s_rel_2b", tier: 10, isRelicNode: true, name: "Pollice di Krark", icon: "🎰", maxRank: 3, cost: 4, requiresAny: ["s_rel_1"], desc: "+20 🪙 a ogni colpo e +3 D20 AGI per grado." },
+                    rel3a: { id: "s_rel_3a", tier: 11, isRelicNode: true, name: "Esecuzione Silenziosa", icon: "☠️", maxRank: 3, cost: 5, requiresAny: ["s_rel_2a"], desc: "+10 AGI, +14 Danni AGI, +12 Danni Critici/gr. e Doppio Attacco." },
+                    rel3b: { id: "s_rel_3b", tier: 11, isRelicNode: true, name: "Leggenda d'Oro", icon: "👑", maxRank: 3, cost: 5, requiresAny: ["s_rel_2b"], desc: "+7 FOR/AGI/MAG, +8 COS, +30 🪙 sui Critici/gr. e Indomabile." }
                 }
             }
         };
@@ -7988,11 +8094,24 @@
             return totalLvl + Math.floor(totalLvl / 3) + (heroObj.isLegendary ? 1 : 0) + (heroObj.sparkIgnited ? 2 : 0);
         };
 
-        const getHeroSpentSparkPoints = (heroObj) => {
-            if (!heroObj || !heroObj.sparkTalents) return 0;
+        const getBranchBaseMaxPoints = (branchId) => {
+            const br = SPARK_TALENT_BRANCHES[branchId];
+            if (!br) return 153;
             let sum = 0;
-            Object.keys(heroObj.sparkTalents).forEach(k => {
-                sum += (heroObj.sparkTalents[k] || 0);
+            Object.keys(br.nodes).forEach(k => {
+                const nd = br.nodes[k];
+                if (!nd.isParagon && !nd.isRelicNode) sum += nd.maxRank * (nd.cost || 1);
+            });
+            return sum;
+        };
+
+        const getBranchRelicMaxPoints = (branchId) => {
+            const br = SPARK_TALENT_BRANCHES[branchId];
+            if (!br) return 63;
+            let sum = 0;
+            Object.keys(br.nodes).forEach(k => {
+                const nd = br.nodes[k];
+                if (nd.isRelicNode) sum += nd.maxRank * (nd.cost || 1);
             });
             return sum;
         };
@@ -8001,11 +8120,61 @@
             const br = SPARK_TALENT_BRANCHES[branchId];
             if (!br || !heroObj || !heroObj.sparkTalents) return 0;
             let sum = 0;
-            Object.keys(br.nodes).forEach(pos => {
-                const nId = br.nodes[pos].id;
-                sum += (heroObj.sparkTalents[nId] || 0);
+            Object.keys(br.nodes).forEach(k => {
+                const nd = br.nodes[k];
+                const rk = Math.min(nd.maxRank, heroObj.sparkTalents[nd.id] || 0);
+                sum += rk * (nd.cost || 1);
             });
             return sum;
+        };
+
+        const getBranchBaseSpentPoints = (heroObj, branchId) => {
+            const br = SPARK_TALENT_BRANCHES[branchId];
+            if (!br || !heroObj || !heroObj.sparkTalents) return 0;
+            let sum = 0;
+            Object.keys(br.nodes).forEach(k => {
+                const nd = br.nodes[k];
+                if (!nd.isParagon && !nd.isRelicNode) {
+                    const rk = Math.min(nd.maxRank, heroObj.sparkTalents[nd.id] || 0);
+                    sum += rk * (nd.cost || 1);
+                }
+            });
+            return sum;
+        };
+
+        const getBranchRelicSpentPoints = (heroObj, branchId) => {
+            const br = SPARK_TALENT_BRANCHES[branchId];
+            if (!br || !heroObj || !heroObj.sparkTalents) return 0;
+            let sum = 0;
+            Object.keys(br.nodes).forEach(k => {
+                const nd = br.nodes[k];
+                if (nd.isRelicNode) {
+                    const rk = Math.min(nd.maxRank, heroObj.sparkTalents[nd.id] || 0);
+                    sum += rk * (nd.cost || 1);
+                }
+            });
+            return sum;
+        };
+
+        const getHeroSpentSparkPoints = (heroObj) => {
+            if (!heroObj || !heroObj.sparkTalents) return 0;
+            let total = 0;
+            ["martial", "arcane", "warden", "shadow"].forEach(bKey => {
+                total += getBranchSpentPoints(heroObj, bKey);
+            });
+            return total;
+        };
+
+        const getSocketedBranchRelic = (heroObj, branchId) => {
+            if (!heroObj || !heroObj.talentRelics) return null;
+            return heroObj.talentRelics[branchId] || null;
+        };
+
+        const getRelicResonancePower = (relicObj) => {
+            if (!relicObj) return 0;
+            const lvlPart = Math.ceil((relicObj.minLvl || 3) / 2);
+            const legPart = relicObj.reqLegendary ? 3 : 0;
+            return Math.max(2, Math.min(10, lvlPart + legPart));
         };
 
         const getHeroTalentBonuses = (heroObj) => {
@@ -8013,121 +8182,279 @@
                 str: 0, agi: 0, mag: 0, con: 0,
                 strDmgBonus: 0, agiDmgBonus: 0, magDmgBonus: 0, critDmgBonus: 0,
                 strRollBonus: 0, agiRollBonus: 0, magRollBonus: 0,
+                strCritMin: 20, agiCritMin: 20, magCritMin: 20,
                 strCrit19: false, agiCrit19: false, magCrit19: false,
-                extraPoisonOnAgi: 0, goldOnAgiHit: 0, goldOnAnyHit: 0, goldOnCrit: 0,
-                extraManaLevel: 0, healD8Bonus: 0, magHitHeal: 0,
+                extraPoisonOnAgi: 0, extraPoisonOnMag: 0,
+                goldOnAgiHit: 0, goldOnAnyHit: 0, goldOnCrit: 0,
+                extraManaLevel: 0, healD8Bonus: 0, magHitHeal: 0, physHitHeal: 0, agiHitHeal: 0,
                 dmgReduction: 0, mountDmgBonus: 0, mountHitHeal: 0,
                 tameBonus: 0, familiarDmgBonus: 0,
                 keywords: [],
                 completedBranches: []
             };
-            if (!heroObj || !heroObj.sparkTalents) return out;
-            const t = heroObj.sparkTalents;
+            if (!heroObj) return out;
+            const t = heroObj.sparkTalents || {};
+            const r = (id) => t[id] || 0;
             const addKw = (k) => { if (out.keywords.indexOf(k) === -1) out.keywords.push(k); };
-            const isMaxed = (brId) => getBranchSpentPoints(heroObj, brId) >= SPARK_TALENT_BRANCHES[brId].maxBranchPts;
+            const isBaseMax = (bId) => getBranchBaseSpentPoints(heroObj, bId) >= getBranchBaseMaxPoints(bId);
+            const isRelMax = (bId) => Boolean(getSocketedBranchRelic(heroObj, bId)) && getBranchRelicSpentPoints(heroObj, bId) >= getBranchRelicMaxPoints(bId);
 
-            // --- 1. FURIA MARZIALE ---
-            const mRoot = t.m_root || 0, mL2 = t.m_l2 || 0, mR2 = t.m_r2 || 0;
-            const mL3 = t.m_l3 || 0, mR3 = t.m_r3 || 0, mL4 = t.m_l4 || 0;
-            const mR4 = t.m_r4 || 0, mL5 = t.m_l5 || 0, mR5 = t.m_r5 || 0, mApex = t.m_apex || 0;
+            // RISONANZA DELLE RELIQUIE / GLIFI INCASTONATI NEI 4 RAMI
+            ["martial", "arcane", "warden", "shadow"].forEach(bKey => {
+                const rel = getSocketedBranchRelic(heroObj, bKey);
+                if (!rel) return;
+                const pwr = getRelicResonancePower(rel);
+                const mainSt = SPARK_TALENT_BRANCHES[bKey].mainStat;
+                out[mainSt] += pwr;
+                out.con += pwr;
+            });
 
-            out.str += mRoot * 2; out.con += mRoot * 1;
-            out.strDmgBonus += mL2 * 3;
-            out.str += mR2 * 1; out.agi += mR2 * 2; out.strRollBonus += mR2; out.agiRollBonus += mR2;
-            if (mL3 >= 1) { out.str += 2; addKw("Travolgere"); }
-            if (mR3 >= 1) { addKw("Attacco Improvviso"); addKw("Rapidità"); }
-            out.str += mL4 * 2; out.strDmgBonus += mL4 * 3; out.agiDmgBonus += mL4 * 3;
-            out.agi += mR4 * 2; out.strDmgBonus += mR4 * 2; out.agiDmgBonus += mR4 * 2;
-            if (mL5 >= 1) { out.strCrit19 = true; out.critDmgBonus += 5; }
-            if (mR5 >= 1) { out.str += 2; out.agi += 2; addKw("Fendente"); }
-            if (mApex >= 1) { out.str += 4; out.agi += 2; out.strDmgBonus += 6; out.agiDmgBonus += 6; }
-            if (isMaxed("martial")) {
-                out.str += 5; out.agi += 4; out.con += 8;
+            // ==================== 1. FURIA MARZIALE ====================
+            out.str += r("m_t1") * 1; out.con += r("m_t1") * 1;
+            out.str += r("m_t2_a") * 2; out.strDmgBonus += r("m_t2_a") * 2;
+            out.agi += r("m_t2_b") * 2; out.strRollBonus += r("m_t2_b"); out.agiRollBonus += r("m_t2_b");
+
+            out.str += r("m_t3_a1") * 1; out.strDmgBonus += r("m_t3_a1") * 4;
+            out.con += r("m_t3_a2") * 3; out.strDmgBonus += r("m_t3_a2") * 2; out.agiDmgBonus += r("m_t3_a2") * 2;
+            if (r("m_t3_a2") >= 3) addKw("Travolgere");
+            out.agi += r("m_t3_b1") * 2; out.strRollBonus += r("m_t3_b1") * 2; out.agiRollBonus += r("m_t3_b1") * 2;
+            if (r("m_t3_b1") >= 3) addKw("Attacco Improvviso");
+            out.str += r("m_t3_b2"); out.agi += r("m_t3_b2"); out.strDmgBonus += r("m_t3_b2") * 3; out.agiDmgBonus += r("m_t3_b2") * 3;
+            if (r("m_t3_b2") >= 3) addKw("Fendente");
+
+            out.strDmgBonus += r("m_t4_a1") * 3; out.physHitHeal += r("m_t4_a1") * 2;
+            out.str += r("m_t4_a2") * 3; out.dmgReduction += r("m_t4_a2") * 1;
+            if (r("m_t4_a2") >= 2) out.strRollBonus += 2;
+            out.agi += r("m_t4_b1") * 2; out.critDmgBonus += r("m_t4_b1") * 4;
+            if (r("m_t4_b1") >= 2) addKw("Rapidità");
+            out.str += r("m_t4_b2") * 2; out.agi += r("m_t4_b2") * 2; out.strDmgBonus += r("m_t4_b2") * 3; out.agiDmgBonus += r("m_t4_b2") * 3;
+
+            out.critDmgBonus += r("m_t5_a1") * 6;
+            if (r("m_t5_a1") >= 3) out.strCritMin = Math.min(out.strCritMin, 18);
+            else if (r("m_t5_a1") >= 1) out.strCritMin = Math.min(out.strCritMin, 19);
+            out.str += r("m_t5_a2") * 4; out.con += r("m_t5_a2") * 4;
+            if (r("m_t5_a2") >= 2) addKw("Esaltato");
+            out.strRollBonus += r("m_t5_b1") * 3; out.agiRollBonus += r("m_t5_b1") * 3; out.strDmgBonus += r("m_t5_b1") * 4; out.agiDmgBonus += r("m_t5_b1") * 4;
+            if (r("m_t5_b1") >= 2) out.agiCritMin = Math.min(out.agiCritMin, 19);
+            out.strDmgBonus += r("m_t5_b2") * 5; out.agiDmgBonus += r("m_t5_b2") * 5;
+            if (r("m_t5_b2") >= 2) addKw("Doppio Attacco");
+
+            out.str += r("m_t6_l") * 5; out.con += r("m_t6_l") * 4; out.strDmgBonus += r("m_t6_l") * 5;
+            out.agi += r("m_t6_r") * 5; out.strDmgBonus += r("m_t6_r") * 5; out.agiDmgBonus += r("m_t6_r") * 5; out.strRollBonus += r("m_t6_r") * 2; out.agiRollBonus += r("m_t6_r") * 2;
+            out.str += r("m_t7") * 6; out.agi += r("m_t7") * 4; out.con += r("m_t7") * 6; out.strDmgBonus += r("m_t7") * 10; out.agiDmgBonus += r("m_t7") * 10;
+            out.str += r("m_t8") * 3; out.agi += r("m_t8") * 2; out.con += r("m_t8") * 4; out.strDmgBonus += r("m_t8") * 4; out.agiDmgBonus += r("m_t8") * 4;
+
+            if (isBaseMax("martial")) {
+                out.str += 10; out.agi += 8; out.con += 14; out.strDmgBonus += 10; out.agiDmgBonus += 10;
                 addKw("Doppio Attacco");
                 out.completedBranches.push("⚔️ Signore della Guerra");
             }
+            if (getSocketedBranchRelic(heroObj, "martial")) {
+                out.str += r("m_rel_1") * 5; out.con += r("m_rel_1") * 5; out.strDmgBonus += r("m_rel_1") * 6; out.agiDmgBonus += r("m_rel_1") * 6;
+                out.strDmgBonus += r("m_rel_2a") * 5; out.critDmgBonus += r("m_rel_2a") * 8;
+                if (r("m_rel_2a") >= 1) addKw("Doppio Attacco");
+                out.dmgReduction += r("m_rel_2b") * 3; out.con += r("m_rel_2b") * 8;
+                if (r("m_rel_2b") >= 1) addKw("Indistruttibile");
+                out.str += r("m_rel_3a") * 8; out.strDmgBonus += r("m_rel_3a") * 12; out.agiDmgBonus += r("m_rel_3a") * 12; out.critDmgBonus += r("m_rel_3a") * 10;
+                out.str += r("m_rel_3b") * 6; out.agi += r("m_rel_3b") * 6; out.con += r("m_rel_3b") * 10;
+                if (r("m_rel_3b") >= 1) { addKw("Indomabile"); addKw("Legame Vitale"); }
+                if (isRelMax("martial")) {
+                    out.str += 12; out.con += 12; out.strDmgBonus += 16; out.agiDmgBonus += 16;
+                    out.strCritMin = Math.min(out.strCritMin, 18); out.agiCritMin = Math.min(out.agiCritMin, 18);
+                    out.completedBranches.push("💥 Avatar Guerra Eterna");
+                }
+            }
 
-            // --- 2. MAESTRIA ARCANA ---
-            const aRoot = t.a_root || 0, aL2 = t.a_l2 || 0, aR2 = t.a_r2 || 0;
-            const aL3 = t.a_l3 || 0, aR3 = t.a_r3 || 0, aL4 = t.a_l4 || 0;
-            const aR4 = t.a_r4 || 0, aL5 = t.a_l5 || 0, aR5 = t.a_r5 || 0, aApex = t.a_apex || 0;
+            // ==================== 2. MAESTRIA ARCANA ====================
+            out.mag += r("a_t1") * 1; out.con += r("a_t1") * 1;
+            out.mag += r("a_t2_a") * 2; out.magDmgBonus += r("a_t2_a") * 3;
+            out.mag += r("a_t2_b") * 1; out.con += r("a_t2_b") * 2; out.healD8Bonus += r("a_t2_b") * 2;
 
-            out.mag += aRoot * 2; out.con += aRoot * 1;
-            out.magDmgBonus += aL2 * 4;
-            out.con += aR2 * 2; out.extraManaLevel += aR2;
-            if (aL3 >= 1) { out.mag += 2; out.magRollBonus += 2; }
-            if (aR3 >= 1) { out.mag += 2; out.healD8Bonus += 5; }
-            out.mag += aL4 * 2; out.magDmgBonus += aL4 * 3;
-            out.con += aR4 * 3; out.dmgReduction += aR4 * 1;
-            if (aL5 >= 1) { out.magCrit19 = true; addKw("Proliferare"); }
-            if (aR5 >= 1) { out.magHitHeal += 4; addKw("Cautela"); }
-            if (aApex >= 1) { out.mag += 5; out.magDmgBonus += 5; addKw("Imbloccabile"); }
-            if (isMaxed("arcane")) {
-                out.mag += 6; out.con += 8; out.extraManaLevel += 1;
+            out.mag += r("a_t3_a1") * 1; out.magDmgBonus += r("a_t3_a1") * 4;
+            out.mag += r("a_t3_a2") * 2; out.magRollBonus += r("a_t3_a2") * 2;
+            if (r("a_t3_a2") >= 3) addKw("Imbloccabile");
+            out.con += r("a_t3_b1") * 2;
+            if (r("a_t3_b1") >= 5) out.extraManaLevel += 3;
+            else if (r("a_t3_b1") >= 4) out.extraManaLevel += 2;
+            else if (r("a_t3_b1") >= 2) out.extraManaLevel += 1;
+            out.mag += r("a_t3_b2") * 2; out.con += r("a_t3_b2") * 2; out.healD8Bonus += r("a_t3_b2") * 3;
+
+            out.mag += r("a_t4_a1") * 3; out.magDmgBonus += r("a_t4_a1") * 4;
+            out.mag += r("a_t4_a2") * 2; out.critDmgBonus += r("a_t4_a2") * 4;
+            if (r("a_t4_a2") >= 2) addKw("Rapidità");
+            out.con += r("a_t4_b1") * 4; out.dmgReduction += r("a_t4_b1") * 1;
+            if (r("a_t4_b1") >= 2) addKw("Egida");
+            out.mag += r("a_t4_b2") * 2; out.magHitHeal += r("a_t4_b2") * 3;
+
+            out.critDmgBonus += r("a_t5_a1") * 6;
+            if (r("a_t5_a1") >= 3) out.magCritMin = Math.min(out.magCritMin, 18);
+            else if (r("a_t5_a1") >= 1) out.magCritMin = Math.min(out.magCritMin, 19);
+            out.mag += r("a_t5_a2") * 4; out.magRollBonus += r("a_t5_a2") * 3;
+            if (r("a_t5_a2") >= 2) addKw("Proliferare");
+            out.con += r("a_t5_b1") * 5; out.dmgReduction += r("a_t5_b1") * 2;
+            if (r("a_t5_b1") >= 2) addKw("Cautela");
+            out.healD8Bonus += r("a_t5_b2") * 6; out.magHitHeal += r("a_t5_b2") * 4;
+            if (r("a_t5_b2") >= 2) addKw("Legame Vitale");
+
+            out.mag += r("a_t6_l") * 5; out.magDmgBonus += r("a_t6_l") * 7;
+            out.mag += r("a_t6_r") * 4; out.con += r("a_t6_r") * 7;
+            if (r("a_t6_r") >= 1) out.extraManaLevel += 1;
+            out.mag += r("a_t7") * 7; out.con += r("a_t7") * 6; out.magDmgBonus += r("a_t7") * 10;
+            if (r("a_t7") >= 1) { addKw("Imbloccabile"); addKw("Proliferare"); }
+            out.mag += r("a_t8") * 4; out.con += r("a_t8") * 4; out.magDmgBonus += r("a_t8") * 5;
+
+            if (isBaseMax("arcane")) {
+                out.mag += 12; out.con += 14; out.magDmgBonus += 10; out.extraManaLevel += 1;
                 addKw("Legame Vitale");
                 out.completedBranches.push("🔮 Avatar del Mana");
             }
-
-            // --- 3. DOMATORE & DIFESA ---
-            const wRoot = t.w_root || 0, wL2 = t.w_l2 || 0, wR2 = t.w_r2 || 0;
-            const wL3 = t.w_l3 || 0, wR3 = t.w_r3 || 0, wL4 = t.w_l4 || 0;
-            const wR4 = t.w_r4 || 0, wL5 = t.w_l5 || 0, wR5 = t.w_r5 || 0, wApex = t.w_apex || 0;
-
-            out.con += wRoot * 4;
-            out.dmgReduction += wL2 * 2; out.con += wL2 * 2;
-            out.mountDmgBonus += wR2 * 5; out.tameBonus += wR2 * 2;
-            if (wL3 >= 1) { out.con += 2; addKw("Egida"); }
-            if (wR3 >= 1) { out.con += 3; out.familiarDmgBonus += 4; }
-            out.con += wL4 * 3; out.str += wL4 * 1; out.mag += wL4 * 1;
-            out.mountDmgBonus += wR4 * 6; out.str += wR4 * 2; out.agi += wR4 * 2;
-            if (wL5 >= 1) { addKw("Cautela"); out.dmgReduction += 2; }
-            if (wR5 >= 1) { out.mountDmgBonus += 8; out.mountHitHeal += 6; }
-            if (wApex >= 1) { out.con += 6; addKw("Indomabile"); addKw("Indistruttibile"); }
-            if (isMaxed("warden")) {
-                out.str += 4; out.agi += 4; out.mag += 4; out.con += 12;
-                out.dmgReduction += 3; out.mountDmgBonus += 10;
-                out.completedBranches.push("🛡️ Guardiano Eterno");
+            if (getSocketedBranchRelic(heroObj, "arcane")) {
+                out.mag += r("a_rel_1") * 5; out.con += r("a_rel_1") * 5; out.magDmgBonus += r("a_rel_1") * 7;
+                out.magDmgBonus += r("a_rel_2a") * 6; out.critDmgBonus += r("a_rel_2a") * 10; out.extraPoisonOnMag += r("a_rel_2a") * 1;
+                out.healD8Bonus += r("a_rel_2b") * 8; out.magHitHeal += r("a_rel_2b") * 5; out.con += r("a_rel_2b") * 6;
+                out.mag += r("a_rel_3a") * 9; out.magDmgBonus += r("a_rel_3a") * 14;
+                if (r("a_rel_3a") >= 1) addKw("Doppio Attacco");
+                out.mag += r("a_rel_3b") * 6; out.con += r("a_rel_3b") * 10; out.dmgReduction += r("a_rel_3b") * 3;
+                if (r("a_rel_3b") >= 1) addKw("Indomabile");
+                if (isRelMax("arcane")) {
+                    out.mag += 14; out.con += 12; out.magDmgBonus += 16;
+                    out.magCritMin = Math.min(out.magCritMin, 18);
+                    out.completedBranches.push("🌌 Coscienza Onnisciente");
+                }
             }
 
-            // --- 4. OMBRA & FORTUNA ---
-            const sRoot = t.s_root || 0, sL2 = t.s_l2 || 0, sR2 = t.s_r2 || 0;
-            const sL3 = t.s_l3 || 0, sR3 = t.s_r3 || 0, sL4 = t.s_l4 || 0;
-            const sR4 = t.s_r4 || 0, sL5 = t.s_l5 || 0, sR5 = t.s_r5 || 0, sApex = t.s_apex || 0;
+            // ==================== 3. DOMATORE & DIFESA ====================
+            out.con += r("w_t1") * 3;
+            out.con += r("w_t2_a") * 3; out.dmgReduction += r("w_t2_a") * 1;
+            out.con += r("w_t2_b") * 2; out.mountDmgBonus += r("w_t2_b") * 4; out.tameBonus += r("w_t2_b") * 1;
 
-            out.agi += sRoot * 2; out.str += sRoot * 1;
-            out.agiDmgBonus += sL2 * 3;
-            if (sL2 >= 2) out.extraPoisonOnAgi += 1;
-            out.agi += sR2 * 2; out.goldOnAgiHit += sR2 * 5;
-            if (sL3 >= 1) { out.agiRollBonus += 2; addKw("Imbloccabile"); }
-            if (sR3 >= 1) { out.dmgReduction += 2; addKw("Rapidità"); }
-            out.agi += sL4 * 2; out.agiDmgBonus += sL4 * 3;
-            out.str += sR4 * 2; out.agi += sR4 * 2; out.agiRollBonus += sR4 * 2;
-            if (sL5 >= 1) { out.agiCrit19 = true; addKw("Tocco Letale"); }
-            if (sR5 >= 1) { out.goldOnCrit += 10; addKw("Esaltato"); }
-            if (sApex >= 1) { out.agi += 5; out.agiDmgBonus += 6; addKw("Infettare"); }
-            if (isMaxed("shadow")) {
-                out.agi += 6; out.str += 4; out.con += 6; out.goldOnAnyHit += 12;
+            out.con += r("w_t3_a1") * 3; out.dmgReduction += r("w_t3_a1") * 2;
+            out.str += r("w_t3_a2") * 2; out.con += r("w_t3_a2") * 4;
+            if (r("w_t3_a2") >= 3) addKw("Egida");
+            out.str += r("w_t3_b1") * 2; out.agi += r("w_t3_b1") * 2; out.mountDmgBonus += r("w_t3_b1") * 6;
+            out.con += r("w_t3_b2") * 3; out.familiarDmgBonus += r("w_t3_b2") * 4;
+
+            out.con += r("w_t4_a1") * 5; out.dmgReduction += r("w_t4_a1") * 2;
+            out.str += r("w_t4_a2") * 2; out.mag += r("w_t4_a2") * 2; out.con += r("w_t4_a2") * 3; out.healD8Bonus += r("w_t4_a2") * 4;
+            out.mountDmgBonus += r("w_t4_b1") * 7; out.mountHitHeal += r("w_t4_b1") * 4;
+            out.str += r("w_t4_b2") * 2; out.agi += r("w_t4_b2") * 2; out.mag += r("w_t4_b2") * 2; out.familiarDmgBonus += r("w_t4_b2") * 5;
+
+            out.con += r("w_t5_a1") * 6; out.dmgReduction += r("w_t5_a1") * 3;
+            if (r("w_t5_a1") >= 2) addKw("Indistruttibile");
+            out.str += r("w_t5_a2") * 4; out.mag += r("w_t5_a2") * 4; out.con += r("w_t5_a2") * 5;
+            if (r("w_t5_a2") >= 2) { addKw("Cautela"); addKw("Esaltato"); }
+            out.mountDmgBonus += r("w_t5_b1") * 10; out.tameBonus += r("w_t5_b1") * 3; out.mountHitHeal += r("w_t5_b1") * 5;
+            out.familiarDmgBonus += r("w_t5_b2") * 8; out.con += r("w_t5_b2") * 5;
+            if (r("w_t5_b2") >= 2) addKw("Travolgere");
+
+            out.con += r("w_t6_l") * 10; out.dmgReduction += r("w_t6_l") * 3; out.str += r("w_t6_l") * 3; out.mag += r("w_t6_l") * 3;
+            out.mountDmgBonus += r("w_t6_r") * 12; out.familiarDmgBonus += r("w_t6_r") * 8; out.con += r("w_t6_r") * 6;
+            out.con += r("w_t7") * 12; out.dmgReduction += r("w_t7") * 3; out.str += r("w_t7") * 5; out.agi += r("w_t7") * 5; out.mag += r("w_t7") * 5;
+            if (r("w_t7") >= 1) { addKw("Indomabile"); addKw("Indistruttibile"); }
+            out.con += r("w_t8") * 8; out.dmgReduction += r("w_t8") * 1; out.mountDmgBonus += r("w_t8") * 5; out.familiarDmgBonus += r("w_t8") * 3;
+
+            if (isBaseMax("warden")) {
+                out.str += 6; out.agi += 6; out.mag += 6; out.con += 24; out.dmgReduction += 5; out.mountDmgBonus += 18;
+                out.completedBranches.push("🛡️ Guardiano Eterno");
+            }
+            if (getSocketedBranchRelic(heroObj, "warden")) {
+                out.con += r("w_rel_1") * 10; out.dmgReduction += r("w_rel_1") * 3; out.mountDmgBonus += r("w_rel_1") * 8;
+                out.con += r("w_rel_2a") * 14; out.dmgReduction += r("w_rel_2a") * 4;
+                if (r("w_rel_2a") >= 1) { addKw("Cautela"); addKw("Egida"); }
+                out.mountDmgBonus += r("w_rel_2b") * 16; out.familiarDmgBonus += r("w_rel_2b") * 10; out.mountHitHeal += r("w_rel_2b") * 8;
+                out.con += r("w_rel_3a") * 20; out.dmgReduction += r("w_rel_3a") * 5; out.str += r("w_rel_3a") * 6; out.agi += r("w_rel_3a") * 6; out.mag += r("w_rel_3a") * 6;
+                if (r("w_rel_3a") >= 1) addKw("Legame Vitale");
+                out.mountDmgBonus += r("w_rel_3b") * 24; out.familiarDmgBonus += r("w_rel_3b") * 15; out.str += r("w_rel_3b") * 8; out.agi += r("w_rel_3b") * 8;
+                if (r("w_rel_3b") >= 1) addKw("Fendente");
+                if (isRelMax("warden")) {
+                    out.con += 30; out.dmgReduction += 6; out.mountDmgBonus += 25; out.familiarDmgBonus += 15;
+                    out.completedBranches.push("🐉 Imperatore Indistruttibile");
+                }
+            }
+
+            // ==================== 4. OMBRA & FORTUNA ====================
+            out.agi += r("s_t1") * 1; out.str += r("s_t1") * 1;
+            out.agi += r("s_t2_a") * 2; out.agiDmgBonus += r("s_t2_a") * 3;
+            out.agi += r("s_t2_b") * 2; out.goldOnAgiHit += r("s_t2_b") * 4;
+
+            out.agiDmgBonus += r("s_t3_a1") * 4;
+            if (r("s_t3_a1") >= 5) out.extraPoisonOnAgi += 3;
+            else if (r("s_t3_a1") >= 4) out.extraPoisonOnAgi += 2;
+            else if (r("s_t3_a1") >= 2) out.extraPoisonOnAgi += 1;
+            out.agi += r("s_t3_a2") * 2; out.agiRollBonus += r("s_t3_a2") * 2;
+            if (r("s_t3_a2") >= 3) addKw("Imbloccabile");
+            out.str += r("s_t3_b1") * 2; out.agi += r("s_t3_b1") * 2; out.goldOnAgiHit += r("s_t3_b1") * 6;
+            out.agi += r("s_t3_b2") * 2; out.dmgReduction += r("s_t3_b2") * 2;
+            if (r("s_t3_b2") >= 3) addKw("Rapidità");
+
+            out.agi += r("s_t4_a1") * 3; out.agiDmgBonus += r("s_t4_a1") * 4;
+            out.agiRollBonus += r("s_t4_a2") * 2; out.critDmgBonus += r("s_t4_a2") * 5;
+            out.agi += r("s_t4_b1") * 3; out.str += r("s_t4_b1") * 2; out.goldOnCrit += r("s_t4_b1") * 8;
+            out.agiRollBonus += r("s_t4_b2") * 2; out.con += r("s_t4_b2") * 3; out.dmgReduction += r("s_t4_b2") * 1;
+
+            out.critDmgBonus += r("s_t5_a1") * 6;
+            if (r("s_t5_a1") >= 3) { out.agiCritMin = Math.min(out.agiCritMin, 18); addKw("Tocco Letale"); }
+            else if (r("s_t5_a1") >= 1) { out.agiCritMin = Math.min(out.agiCritMin, 19); addKw("Tocco Letale"); }
+            out.agi += r("s_t5_a2") * 5; out.agiDmgBonus += r("s_t5_a2") * 5;
+            if (r("s_t5_a2") >= 2) addKw("Attacco Improvviso");
+            out.goldOnAnyHit += r("s_t5_b1") * 12; out.goldOnCrit += r("s_t5_b1") * 15;
+            if (r("s_t5_b1") >= 2) addKw("Esaltato");
+            out.agi += r("s_t5_b2") * 4; out.con += r("s_t5_b2") * 4; out.dmgReduction += r("s_t5_b2") * 3;
+            if (r("s_t5_b2") >= 2) addKw("Legame Vitale");
+
+            out.agi += r("s_t6_l") * 6; out.agiDmgBonus += r("s_t6_l") * 7;
+            if (r("s_t6_l") >= 1) addKw("Infettare");
+            out.str += r("s_t6_r") * 5; out.agi += r("s_t6_r") * 5; out.con += r("s_t6_r") * 5; out.goldOnAnyHit += r("s_t6_r") * 15;
+            out.agi += r("s_t7") * 8; out.agiDmgBonus += r("s_t7") * 10; out.critDmgBonus += r("s_t7") * 6;
+            if (r("s_t7") >= 1) { addKw("Imbloccabile"); addKw("Tocco Letale"); }
+            out.agi += r("s_t8") * 4; out.str += r("s_t8") * 2; out.agiDmgBonus += r("s_t8") * 5; out.goldOnAnyHit += r("s_t8") * 5;
+
+            if (isBaseMax("shadow")) {
+                out.agi += 12; out.str += 8; out.con += 12; out.goldOnAnyHit += 18;
                 addKw("Attacco Improvviso"); addKw("Legame Vitale");
                 out.completedBranches.push("🗡️ Re dei Ladri");
             }
+            if (getSocketedBranchRelic(heroObj, "shadow")) {
+                out.agi += r("s_rel_1") * 6; out.agiDmgBonus += r("s_rel_1") * 7; out.agiHitHeal += r("s_rel_1") * 4;
+                out.agiDmgBonus += r("s_rel_2a") * 8; out.extraPoisonOnAgi += r("s_rel_2a") * 2;
+                if (r("s_rel_2a") >= 1) addKw("Proliferare");
+                out.goldOnAnyHit += r("s_rel_2b") * 20; out.agiRollBonus += r("s_rel_2b") * 3;
+                out.agi += r("s_rel_3a") * 10; out.agiDmgBonus += r("s_rel_3a") * 14; out.critDmgBonus += r("s_rel_3a") * 12;
+                if (r("s_rel_3a") >= 1) addKw("Doppio Attacco");
+                out.str += r("s_rel_3b") * 7; out.agi += r("s_rel_3b") * 7; out.mag += r("s_rel_3b") * 7; out.con += r("s_rel_3b") * 8; out.goldOnCrit += r("s_rel_3b") * 30;
+                if (r("s_rel_3b") >= 1) addKw("Indomabile");
+                if (isRelMax("shadow")) {
+                    out.agi += 14; out.agiDmgBonus += 16; out.goldOnAnyHit += 25;
+                    out.agiCritMin = Math.min(out.agiCritMin, 18);
+                    out.completedBranches.push("🌑 Ombra del Multiverso");
+                }
+            }
 
+            out.strCrit19 = out.strCritMin <= 19;
+            out.agiCrit19 = out.agiCritMin <= 19;
+            out.magCrit19 = out.magCritMin <= 19;
             return out;
         };
 
-        const isTalentNodeUnlocked = (heroObj, nodeObj) => {
-            if (!nodeObj || !nodeObj.requiresAny || nodeObj.requiresAny.length === 0) return true;
+        const isTalentNodeUnlocked = (heroObj, nodeObj, branchId) => {
+            if (!nodeObj) return false;
+            if (nodeObj.isRelicNode && !getSocketedBranchRelic(heroObj, branchId)) return false;
+            if (!nodeObj.requiresAny || nodeObj.requiresAny.length === 0) return true;
             const t = (heroObj && heroObj.sparkTalents) ? heroObj.sparkTalents : {};
             return nodeObj.requiresAny.some(reqId => (t[reqId] || 0) >= 1);
         };
 
-        const investSparkTalentPoint = (nodeObj) => {
+        const investSparkTalentPoint = (nodeObj, branchId) => {
             if (!character || !nodeObj) return;
+            const cost = nodeObj.cost || 1;
             const avail = getHeroTotalSparkPoints(character) - getHeroSpentSparkPoints(character);
-            if (avail <= 0) {
-                return alert("Nessun Punto Scintilla disponibile per " + character.name + "! Sali di livello o accendi la Scintilla per ottenerne altri.");
+            if (avail < cost) {
+                return alert("Punti Scintilla insufficienti per " + character.name + "! Questo grado richiede " + cost + " PT (disponibili: " + avail + ").");
             }
-            if (!isTalentNodeUnlocked(character, nodeObj)) {
-                return alert("🔒 Sblocca prima almeno 1 grado nel nodo collegato precedente!");
+            if (!isTalentNodeUnlocked(character, nodeObj, branchId)) {
+                return alert(nodeObj.isRelicNode
+                    ? "💎 Incastona prima una Reliquia o un Glifo nello Slot Catalizzatore di questo ramo (e sblocca il nodo precedente)!"
+                    : "🔒 Sblocca prima almeno 1 grado nel nodo collegato precedente!");
             }
             const curMap = Object.assign({}, character.sparkTalents || {});
             const curRank = curMap[nodeObj.id] || 0;
@@ -8152,8 +8479,90 @@
             if (newCompletedList.length > oldCompleted) {
                 setEventBanner(`👑✨ RAMO COMPLETATO AL 100%! **${updated.name}** sblocca il Superbonus **${newCompletedList[newCompletedList.length - 1]}**!`);
             } else {
-                setEventBanner(`✨ TALENTO SBLOCCATO! **${updated.name}** potenzia **${nodeObj.name}** (${curRank + 1}/${nodeObj.maxRank})!`);
+                setEventBanner(`✨ TALENTO POTENZIATO (-${cost} PT)! **${updated.name}** porta **${nodeObj.name}** al grado ${curRank + 1}/${nodeObj.maxRank}!`);
             }
+        };
+
+        // INCASTONA UN OGGETTO DALLO ZAINO O UN GLIFO DELLA SCINTILLA PER SBLOCCARE IL RAMO SEGRETO
+        const socketRelicIntoTalentBranch = (branchId, sourceType, idxOrUid) => {
+            if (!character) return;
+            if (combatState) return alert("⛔ Non puoi modificare le Reliquie dell'Albero durante il combattimento!");
+            const curRelics = Object.assign({}, character.talentRelics || {});
+            if (curRelics[branchId]) {
+                return alert("C'è già una Reliquia incastonata in questo ramo! Estraila prima di inserirne un'altra.");
+            }
+
+            let chosenRelic = null;
+            let nextInv = Array.isArray(character.inventory) ? character.inventory.slice() : [];
+            let nextGlyphs = Array.isArray(character.sparkGlyphs) ? character.sparkGlyphs.slice() : [];
+
+            if (sourceType === "glyph") {
+                const gIdx = nextGlyphs.findIndex(g => g && g.uid === idxOrUid);
+                if (gIdx === -1) return;
+                chosenRelic = Object.assign({}, nextGlyphs[gIdx], { isGlyph: true });
+                nextGlyphs.splice(gIdx, 1);
+            } else {
+                const invIdx = idxOrUid;
+                if (invIdx < 0 || invIdx >= nextInv.length) return;
+                const it = nextInv[invIdx];
+                if (!it || it.isTrauma || it.isDemonicPact) return alert("Non puoi incastonare Ferite o Patti Demoniaci!");
+                chosenRelic = Object.assign({}, it, { isGlyph: false });
+                nextInv.splice(invIdx, 1);
+            }
+
+            curRelics[branchId] = chosenRelic;
+            const updated = Object.assign({}, character, {
+                inventory: nextInv,
+                sparkGlyphs: nextGlyphs,
+                talentRelics: curRelics
+            });
+            saveCharState(updated);
+            if (typeof playTriadSfx === "function") playTriadSfx("win");
+            const brName = SPARK_TALENT_BRANCHES[branchId] ? SPARK_TALENT_BRANCHES[branchId].relicBranchTitle : "Ramo Segreto";
+            setEventBanner(`💎✨ RELIQUIA INCASTONATA! **${chosenRelic.name}** risuona (+${getRelicResonancePower(chosenRelic)} Stat/COS) e sblocca **${brName}**!`);
+        };
+
+        const unsocketRelicFromTalentBranch = (branchId) => {
+            if (!character) return;
+            if (combatState) return alert("⛔ Non puoi estrarre Reliquie durante il combattimento!");
+            const curRelics = Object.assign({}, character.talentRelics || {});
+            const removed = curRelics[branchId];
+            if (!removed) return;
+
+            let nextInv = Array.isArray(character.inventory) ? character.inventory.slice() : [];
+            let nextGlyphs = Array.isArray(character.sparkGlyphs) ? character.sparkGlyphs.slice() : [];
+            if (removed.isGlyph) {
+                nextGlyphs.push(removed);
+            } else {
+                nextInv.push(removed);
+            }
+            curRelics[branchId] = null;
+
+            const updated = Object.assign({}, character, {
+                inventory: nextInv,
+                sparkGlyphs: nextGlyphs,
+                talentRelics: curRelics
+            });
+            const newMax = getFinalStats(updated).maxHP;
+            if (updated.currentHP > newMax) updated.currentHP = newMax;
+            saveCharState(updated);
+            setEventBanner(`🔓 Reliquia **${removed.name}** estratta e rimessa al sicuro ${removed.isGlyph ? "tra i tuoi Glifi" : "nello Zaino"}!`);
+        };
+
+        const craftSparkGlyphFromShards = () => {
+            if (!character) return;
+            if ((character.arcaneShards || 0) < 5) {
+                return alert("Servono 5 Scaglie Arcane (✨) per forgiare un Glifo della Scintilla (ne hai " + (character.arcaneShards || 0) + ")!");
+            }
+            const tpl = SPARK_GLYPHS_DROP_POOL[Math.floor(Math.random() * SPARK_GLYPHS_DROP_POOL.length)];
+            const newGlyph = Object.assign({}, tpl, { uid: "gl_" + Date.now() + "_" + Math.floor(Math.random() * 9999) });
+            const updated = Object.assign({}, character, {
+                arcaneShards: (character.arcaneShards || 0) - 5,
+                sparkGlyphs: (character.sparkGlyphs || []).concat([newGlyph])
+            });
+            saveCharState(updated);
+            if (typeof playTriadSfx === "function") playTriadSfx("flip_good");
+            setEventBanner(`✨💎 GLIFO FORGIATO! Hai creato **${newGlyph.name}**, pronto da incastonare in un ramo dei Talenti!`);
         };
 
         const resetHeroSparkTalents = () => {
@@ -15973,6 +16382,18 @@
                 localStorage.setItem('rpg_chronicle', JSON.stringify(chronicle));
             } catch (e) {}
 
+            // DROP GLIFO DELLA SCINTILLA PER L'ALBERO TALENTI (100% dai Boss, 25% dai Mostri!)
+            if (typeof SPARK_GLYPHS_DROP_POOL !== "undefined" && (combatState.isBoss || Math.random() < 0.25)) {
+                const glyphPool = combatState.isBoss ? SPARK_GLYPHS_DROP_POOL : SPARK_GLYPHS_DROP_POOL.slice(0, 4);
+                const gTpl = glyphPool[Math.floor(Math.random() * glyphPool.length)];
+                const droppedGlyph = Object.assign({}, gTpl, { uid: "gl_" + Date.now() + "_" + Math.floor(Math.random() * 9999) });
+                const gTarget = partyWithMvp.find(h => h.id === lastActiveHero.id) || partyWithMvp[0];
+                if (gTarget) {
+                    gTarget.sparkGlyphs = (gTarget.sparkGlyphs || []).concat([droppedGlyph]);
+                    rogueliteRecoveryBanner += `\n💎✨ GLIFO DELLA SCINTILLA TROVATO! **${gTarget.name}** ottiene **${droppedGlyph.name}** (incastonalo nell'Albero dei Talenti per sbloccare un Ramo Segreto)!`;
+                }
+            }
+
            // 1. SBLOCCA UNA NUOVA SAGA DI MAGIC QUANDO SCONFIGGI UN GRANDE BOSS!
             if (combatState.isBoss) {
                 const allSagaIds = Object.keys(RPG_SAGAS_DB);
@@ -16137,11 +16558,9 @@
             const formulaStr = `${breakdownParts.join("+")} = ${total}`;
 
             const targetName = targetTokenObj ? ("Pedina " + targetTokenObj.name) : combatState.name;
-            const critMin = (tBon && (
-                (actionStat === "str" && tBon.strCrit19) ||
-                (actionStat === "agi" && tBon.agiCrit19) ||
-                (actionStat === "mag" && tBon.magCrit19)
-            )) ? 19 : 20;
+            const critMin = tBon
+                ? (actionStat === "str" ? (tBon.strCritMin || 20) : (actionStat === "agi" ? (tBon.agiCritMin || 20) : (tBon.magCritMin || 20)))
+                : 20;
             const isCrit = rawD20 >= critMin;
             const isFumble = rawD20 === 1 && !treasureBonus;
             const hit = isCrit || (!isFumble && total >= effectiveDC);
@@ -16301,12 +16720,17 @@
                 }
                 if (typeof getHeroTalentBonuses === "function") {
                     const hitTBon = getHeroTalentBonuses(newHero);
-                    if (actionStat === "mag" && hitTBon.magHitHeal > 0) {
-                        newHero.currentHP = Math.min(stats.maxHP, newHero.currentHP + hitTBon.magHitHeal);
-                        turnLog.unshift(`💚 Grazia del Saggio cura ${newHero.name} di +${hitTBon.magHitHeal} PV!`);
+                    const totalHitHeal =
+                        (actionStat === "mag" ? (hitTBon.magHitHeal || 0) : 0) +
+                        (actionStat !== "mag" ? (hitTBon.physHitHeal || 0) : 0) +
+                        (actionStat === "agi" ? (hitTBon.agiHitHeal || 0) : 0);
+                    if (totalHitHeal > 0) {
+                        newHero.currentHP = Math.min(stats.maxHP, newHero.currentHP + totalHitHeal);
+                        turnLog.unshift(`💚 Talenti della Scintilla curano ${newHero.name} di +${totalHitHeal} PV!`);
                     }
-                    if (actionStat === "agi" && hitTBon.extraPoisonOnAgi > 0 && !targetTok) {
-                        newPoison += hitTBon.extraPoisonOnAgi;
+                    if (!targetTok) {
+                        if (actionStat === "agi" && hitTBon.extraPoisonOnAgi > 0) newPoison += hitTBon.extraPoisonOnAgi;
+                        if (actionStat === "mag" && hitTBon.extraPoisonOnMag > 0) newPoison += hitTBon.extraPoisonOnMag;
                     }
                     const stolenGold = (hitTBon.goldOnAnyHit || 0) + (actionStat === "agi" ? (hitTBon.goldOnAgiHit || 0) : 0) + (outcome.isCrit ? (hitTBon.goldOnCrit || 0) : 0);
                     if (stolenGold > 0) {
@@ -19290,7 +19714,7 @@
                                 >
                                     <div>
                                         <p className="text-amber-300 font-black text-xs">
-                                            ✨ Albero dei Talenti della Scintilla (4 Rami × 6 Livelli)
+                                            ✨ Albero dei Talenti 2.0 (16 Sottoclassi + Reliquie!)
                                         </p>
                                         <p className="text-amber-100/80 text-[10px]">
                                             Scegli il tuo percorso a bivi stile Diablo e completa un ramo al 100% per il Superbonus!
@@ -20292,7 +20716,7 @@
                         document.body
                     )}
 
-                    {/* MODALE ALBERO DEI TALENTI DELLA SCINTILLA (4 RAMI x 6 LIVELLI STILE DIABLO) */}
+                    {/* MODALE ALBERO DEI TALENTI DELLA SCINTILLA 2.0 (4 RAMI PROFONDI + RELIQUIE) */}
                     {showTalentsModal && character && renderDedicatedModal(
                         (() => {
                             const br = SPARK_TALENT_BRANCHES[activeTalentBranch] || SPARK_TALENT_BRANCHES.martial;
@@ -20300,76 +20724,86 @@
                             const totalPts = getHeroTotalSparkPoints(character);
                             const spentPts = getHeroSpentSparkPoints(character);
                             const availPts = Math.max(0, totalPts - spentPts);
-                            const branchSpent = getBranchSpentPoints(character, br.id);
-                            const isBranchMaxed = branchSpent >= br.maxBranchPts;
 
-                            const renderTalentNodeCard = (nodeObj, wide) => {
+                            const baseSpent = getBranchBaseSpentPoints(character, br.id);
+                            const baseMax = getBranchBaseMaxPoints(br.id);
+                            const isBaseMaxed = baseSpent >= baseMax;
+
+                            const socketedRelic = getSocketedBranchRelic(character, br.id);
+                            const relicSpent = getBranchRelicSpentPoints(character, br.id);
+                            const relicMax = getBranchRelicMaxPoints(br.id);
+                            const isRelicMaxed = Boolean(socketedRelic) && relicSpent >= relicMax;
+
+                            const eligibleBackpackRelics = (character.inventory || [])
+                                .map((it, idx) => ({ item: it, idx: idx }))
+                                .filter(x => x.item && !x.item.isTrauma && !x.item.isDemonicPact);
+                            const ownedGlyphs = Array.isArray(character.sparkGlyphs) ? character.sparkGlyphs : [];
+
+                            const renderNode = (nodeObj, wideClass) => {
                                 const curRank = tMap[nodeObj.id] || 0;
-                                const unlocked = isTalentNodeUnlocked(character, nodeObj);
+                                const unlocked = isTalentNodeUnlocked(character, nodeObj, br.id);
                                 const isMax = curRank >= nodeObj.maxRank;
-                                const canBuy = unlocked && !isMax && availPts > 0;
+                                const cost = nodeObj.cost || 1;
+                                const canBuy = unlocked && !isMax && availPts >= cost;
+
                                 return (
                                     <button
-                                        onClick={() => investSparkTalentPoint(nodeObj)}
-                                        className={`text-left rounded-xl border-2 p-2.5 transition-all relative ${wide ? "w-full max-w-sm mx-auto" : "w-full"} ${
+                                        onClick={() => investSparkTalentPoint(nodeObj, br.id)}
+                                        className={`text-left rounded-xl border-2 p-2 transition-all flex flex-col justify-between ${wideClass || "w-full"} ${
                                             isMax
-                                                ? "bg-amber-950/85 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.55)]"
+                                                ? "bg-amber-950/90 border-amber-300 shadow-[0_0_15px_rgba(251,191,36,0.6)]"
                                                 : (canBuy
-                                                    ? "bg-slate-900/95 border-cyan-400 hover:bg-indigo-950 shadow-lg active:scale-95"
+                                                    ? "bg-slate-900/95 border-cyan-400 hover:bg-indigo-950 shadow-md active:scale-95"
                                                     : (unlocked
-                                                        ? "bg-gray-900/85 border-gray-600 opacity-90"
-                                                        : "bg-black/65 border-gray-800 opacity-50"))
+                                                        ? "bg-gray-900/90 border-gray-600 opacity-90"
+                                                        : "bg-black/70 border-gray-800 opacity-45"))
                                         }`}
                                     >
-                                        <div className="flex items-center justify-between gap-1.5 mb-1">
-                                            <span className="text-xs font-black text-white leading-tight">
-                                                {nodeObj.icon} {nodeObj.name}
-                                            </span>
-                                            <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${
-                                                isMax
-                                                    ? "bg-amber-400 text-black"
-                                                    : (curRank > 0 ? "bg-cyan-500 text-black" : (unlocked ? "bg-gray-800 text-amber-200 border border-amber-500/60" : "bg-gray-950 text-gray-500"))
-                                            }`}>
-                                                {unlocked ? (curRank + "/" + nodeObj.maxRank) : "🔒"}
-                                            </span>
+                                        <div>
+                                            <div className="flex items-start justify-between gap-1 mb-1">
+                                                <span className="text-[11px] font-black text-white leading-tight">
+                                                    {nodeObj.icon} {nodeObj.name}
+                                                </span>
+                                                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${
+                                                    isMax
+                                                        ? "bg-amber-400 text-black"
+                                                        : (curRank > 0 ? "bg-cyan-500 text-black" : (unlocked ? "bg-gray-800 text-amber-200 border border-amber-500/60" : "bg-gray-950 text-gray-500"))
+                                                }`}>
+                                                    {unlocked ? (curRank + "/" + nodeObj.maxRank) : "🔒"}
+                                                </span>
+                                            </div>
+                                            <p className="text-[9px] text-gray-300 leading-snug">{nodeObj.desc}</p>
                                         </div>
-                                        <p className="text-[10px] text-gray-300 leading-snug">{nodeObj.desc}</p>
-                                        {canBuy && (
-                                            <span className="inline-block mt-1 text-[9px] font-black text-cyan-300 uppercase">
-                                                + Investi 1 Punto
+                                        <div className="flex items-center justify-between gap-1 mt-1.5 pt-1 border-t border-white/10">
+                                            <span className={`text-[9px] font-black px-1.5 py-0.5 rounded ${availPts >= cost && unlocked && !isMax ? "bg-amber-500 text-black" : "bg-black/60 text-amber-300"}`}>
+                                                {isMax ? "MAX" : (cost + " PT")}
                                             </span>
-                                        )}
+                                            {canBuy && <span className="text-[8px] font-black text-cyan-300 uppercase">+ Potenzia</span>}
+                                        </div>
                                     </button>
                                 );
                             };
 
-                            const rRoot = tMap[br.nodes.root.id] || 0;
-                            const rL2 = tMap[br.nodes.l2.id] || 0;
-                            const rR2 = tMap[br.nodes.r2.id] || 0;
-                            const rL3 = tMap[br.nodes.l3.id] || 0;
-                            const rR3 = tMap[br.nodes.r3.id] || 0;
-                            const rL4 = tMap[br.nodes.l4.id] || 0;
-                            const rR4 = tMap[br.nodes.r4.id] || 0;
-                            const rL5 = tMap[br.nodes.l5.id] || 0;
-                            const rR5 = tMap[br.nodes.r5.id] || 0;
+                            const rk = (n) => (n ? (tMap[n.id] || 0) : 0);
+                            const n = br.nodes;
 
                             return (
                                 <div className={`bg-gradient-to-b ${br.accentBg} border-4 ${br.accentBorder} rounded-2xl p-3 sm:p-4 text-white space-y-3 shadow-2xl`}>
                                     {/* INTESTAZIONE + PUNTI DISPONIBILI */}
-                                    <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2.5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-2.5">
                                         <div className="min-w-0">
                                             <h3 className="text-sm sm:text-base font-rpg-title font-black text-amber-300 truncate">
-                                                ✨ Albero dei Talenti — {character.name}
+                                                ✨ Albero della Scintilla 2.0 — {character.name}
                                             </h3>
-                                            <p className="text-[11px] text-gray-300">
-                                                Punti Scintilla disponibili: <b className="text-amber-300 text-sm">{availPts}</b> <span className="text-gray-400">(Spesi {spentPts}/{totalPts})</span>
+                                            <p className="text-[11px] text-gray-200">
+                                                Disponibili: <b className="text-amber-300 text-sm">{availPts} PT</b>{" "}
+                                                <span className="text-gray-400">(Spesi {spentPts}/{totalPts} • Scaglie: {character.arcaneShards || 0}✨)</span>
                                             </p>
                                         </div>
                                         <div className="flex items-center gap-1.5 shrink-0">
                                             <button
                                                 onClick={resetHeroSparkTalents}
                                                 className="bg-gray-900 hover:bg-gray-800 border border-amber-500/70 text-amber-200 font-black text-[10px] px-2.5 py-1.5 rounded-lg"
-                                                title="Azzera tutti i talenti di questo eroe"
                                             >
                                                 🔄 Azzera (50🪙)
                                             </button>
@@ -20398,109 +20832,296 @@
                                         </div>
                                     )}
 
-                                    {/* TAB DEI 4 RAMI */}
+                                    {/* TAB DEI 4 MACRO-RAMI */}
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                                         {["martial", "arcane", "warden", "shadow"].map(bKey => {
                                             const bObj = SPARK_TALENT_BRANCHES[bKey];
-                                            const bPts = getBranchSpentPoints(character, bKey);
+                                            const bSpent = getBranchSpentPoints(character, bKey);
+                                            const hasRel = Boolean(getSocketedBranchRelic(character, bKey));
                                             const isSel = activeTalentBranch === bKey;
                                             return (
                                                 <button
                                                     key={bKey}
                                                     onClick={() => setActiveTalentBranch(bKey)}
                                                     className={`py-2 px-1.5 rounded-xl text-[11px] font-black border transition-all text-center ${
-                                                        isSel ? "bg-amber-400 text-black border-white shadow" : "bg-black/50 text-gray-200 border-gray-700 hover:border-amber-400"
+                                                        isSel ? "bg-amber-400 text-black border-white shadow" : "bg-black/55 text-gray-200 border-gray-700 hover:border-amber-400"
                                                     }`}
                                                 >
-                                                    <span className="block truncate">{bObj.icon} {bObj.name}</span>
-                                                    <span className={`text-[9px] font-black ${isSel ? "text-black/80" : (bPts >= bObj.maxBranchPts ? "text-amber-300" : "text-gray-400")}`}>
-                                                        {bPts >= bObj.maxBranchPts ? "👑 15/15 MAX" : (bPts + "/" + bObj.maxBranchPts + " pt")}
+                                                    <span className="block truncate">{bObj.icon} {bObj.name} {hasRel ? "💎" : ""}</span>
+                                                    <span className={`text-[9px] font-black ${isSel ? "text-black/80" : "text-amber-300"}`}>
+                                                        {bSpent} pt investiti
                                                     </span>
                                                 </button>
                                             );
                                         })}
                                     </div>
 
-                                    {/* GRAFO VISUALE AD ALBERO A 6 LIVELLI STILE DIABLO */}
-                                    <div className="bg-black/45 border border-white/10 rounded-2xl p-3 space-y-1 max-h-[58vh] overflow-y-auto">
-                                        {/* LIVELLO 1: RADICE */}
-                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 1 — Radice</p>
-                                        {renderTalentNodeCard(br.nodes.root, true)}
+                                    {/* AREA SCROLLABILE DELL'ALBERO NON LINEARE (1 -> 2 -> 4 -> 4 -> 4 -> 2 -> 1 -> PARAGON -> RELIQUIA) */}
+                                    <div className="bg-black/50 border border-white/10 rounded-2xl p-2.5 max-h-[60vh] overflow-y-auto overflow-x-auto space-y-2">
+                                        <p className="text-[9px] text-center text-cyan-200/85 font-bold sm:hidden">
+                                            ↔ Scorri orizzontalmente per vedere tutte e 4 le diramazioni di questo ramo
+                                        </p>
 
-                                        {/* BIVIO 1 -> 2 */}
-                                        <div className="grid grid-cols-2 max-w-md mx-auto h-5 items-center">
-                                            <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rRoot >= 1 ? "border-amber-400" : "border-gray-700"}`} />
-                                            <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rRoot >= 1 ? "border-amber-400" : "border-gray-700"}`} />
-                                        </div>
+                                        <div className="min-w-[540px] space-y-1">
+                                            {/* LIVELLO 1: RADICE (1 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 1 — Radice (1 PT/grado)</p>
+                                            {renderNode(n.t1, "w-64 mx-auto")}
 
-                                        {/* LIVELLO 2 */}
-                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 2 — Prima Scelta</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {renderTalentNodeCard(br.nodes.l2, false)}
-                                            {renderTalentNodeCard(br.nodes.r2, false)}
-                                        </div>
+                                            {/* BIVIO 1 -> 2 */}
+                                            <div className="grid grid-cols-2 max-w-md mx-auto h-4">
+                                                <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t1) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t1) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                            </div>
 
-                                        {/* CONNETTORI 2 -> 3 */}
-                                        <div className="grid grid-cols-2 gap-2 h-4">
-                                            <div className={`w-0.5 h-full mx-auto ${rL2 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                            <div className={`w-0.5 h-full mx-auto ${rR2 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                        </div>
+                                            {/* LIVELLO 2: 2 STRADE (1 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 2 — Prima Diramazione (1 PT/grado)</p>
+                                            <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                                                {renderNode(n.t2a)}
+                                                {renderNode(n.t2b)}
+                                            </div>
 
-                                        {/* LIVELLO 3 */}
-                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 3 — Specializzazione</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {renderTalentNodeCard(br.nodes.l3, false)}
-                                            {renderTalentNodeCard(br.nodes.r3, false)}
-                                        </div>
+                                            {/* BIVIO 2 -> 4 */}
+                                            <div className="grid grid-cols-2 gap-3 h-4">
+                                                <div className="grid grid-cols-2 h-full">
+                                                    <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t2a) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                    <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t2a) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                </div>
+                                                <div className="grid grid-cols-2 h-full">
+                                                    <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t2b) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                    <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t2b) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                </div>
+                                            </div>
 
-                                        {/* CONNETTORI 3 -> 4 */}
-                                        <div className="grid grid-cols-2 gap-2 h-4">
-                                            <div className={`w-0.5 h-full mx-auto ${rL3 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                            <div className={`w-0.5 h-full mx-auto ${rR3 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                        </div>
+                                            {/* ETICHETTE 4 SOTTOCLASSI */}
+                                            <div className="grid grid-cols-4 gap-1.5 text-center">
+                                                {br.pathLabels.map((lbl, idx) => (
+                                                    <span key={idx} className="text-[9px] font-black uppercase text-amber-300 bg-black/60 border border-amber-600/50 rounded-full py-0.5">
+                                                        {lbl}
+                                                    </span>
+                                                ))}
+                                            </div>
 
-                                        {/* LIVELLO 4 */}
-                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 4 — Potenziamento</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {renderTalentNodeCard(br.nodes.l4, false)}
-                                            {renderTalentNodeCard(br.nodes.r4, false)}
-                                        </div>
+                                            {/* LIVELLO 3: 4 VIE (2 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 3 — 4 Sottoclassi (2 PT/grado)</p>
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                {renderNode(n.t3a1)}
+                                                {renderNode(n.t3a2)}
+                                                {renderNode(n.t3b1)}
+                                                {renderNode(n.t3b2)}
+                                            </div>
 
-                                        {/* CONNETTORI 4 -> 5 */}
-                                        <div className="grid grid-cols-2 gap-2 h-4">
-                                            <div className={`w-0.5 h-full mx-auto ${rL4 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                            <div className={`w-0.5 h-full mx-auto ${rR4 >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
-                                        </div>
+                                            <div className="grid grid-cols-4 gap-1.5 h-3.5">
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t3a1) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t3a2) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t3b1) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t3b2) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                            </div>
 
-                                        {/* LIVELLO 5 */}
-                                        <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 5 — Maestria Avanzata</p>
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {renderTalentNodeCard(br.nodes.l5, false)}
-                                            {renderTalentNodeCard(br.nodes.r5, false)}
-                                        </div>
+                                            {/* LIVELLO 4: 4 SPECIALIZZAZIONI (2 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-gray-400 tracking-widest">Livello 4 — Specializzazione (2 PT/grado)</p>
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                {renderNode(n.t4a1)}
+                                                {renderNode(n.t4a2)}
+                                                {renderNode(n.t4b1)}
+                                                {renderNode(n.t4b2)}
+                                            </div>
 
-                                        {/* CONNETTORE CONVERGENTE 5 -> 6 */}
-                                        <div className="grid grid-cols-2 max-w-md mx-auto h-5 items-center">
-                                            <div className={`h-full border-r border-b rounded-br-lg mx-auto w-1/2 translate-x-1/2 ${rL5 >= 1 ? "border-amber-400" : "border-gray-700"}`} />
-                                            <div className={`h-full border-l border-b rounded-bl-lg mx-auto w-1/2 -translate-x-1/2 ${rR5 >= 1 ? "border-amber-400" : "border-gray-700"}`} />
-                                        </div>
+                                            <div className="grid grid-cols-4 gap-1.5 h-3.5">
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t4a1) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t4a2) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t4b1) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                                <div className={`w-0.5 h-full mx-auto ${rk(n.t4b2) >= 1 ? "bg-amber-400" : "bg-gray-700"}`} />
+                                            </div>
 
-                                        {/* LIVELLO 6: APICE */}
-                                        <p className="text-[9px] font-black uppercase text-center text-amber-300 tracking-widest">Livello 6 — Apice del Ramo</p>
-                                        {renderTalentNodeCard(br.nodes.apex, true)}
+                                            {/* LIVELLO 5: 4 MAESTRIE (3 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-cyan-300 tracking-widest">Livello 5 — Maestria Avanzata (3 PT/grado)</p>
+                                            <div className="grid grid-cols-4 gap-1.5">
+                                                {renderNode(n.t5a1)}
+                                                {renderNode(n.t5a2)}
+                                                {renderNode(n.t5b1)}
+                                                {renderNode(n.t5b2)}
+                                            </div>
 
-                                        {/* BOX SUPERBONUS COMPLETAMENTO 100% (15/15 PT) */}
-                                        <div className={`mt-3 rounded-xl border-2 p-3 text-center transition-all ${
-                                            isBranchMaxed
-                                                ? "bg-gradient-to-r from-amber-600/40 via-yellow-500/30 to-amber-600/40 border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.65)]"
-                                                : "bg-gray-950/80 border-dashed border-gray-600"
-                                        }`}>
-                                            <p className={`text-xs font-black uppercase ${isBranchMaxed ? "text-amber-300" : "text-gray-400"}`}>
-                                                {isBranchMaxed ? ("✅ ATTIVO — " + br.superBonusTitle) : ("🔒 " + br.superBonusTitle + " (" + branchSpent + "/" + br.maxBranchPts + " pt)")}
-                                            </p>
-                                            <p className={`text-[11px] mt-0.5 font-bold ${isBranchMaxed ? "text-white" : "text-gray-400"}`}>
-                                                {br.superBonusDesc}
-                                            </p>
+                                            {/* CONVERGENZA 4 -> 2 */}
+                                            <div className="grid grid-cols-2 gap-3 h-4">
+                                                <div className="grid grid-cols-2 h-full">
+                                                    <div className={`h-full border-r border-b rounded-br-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t5a1) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                    <div className={`h-full border-l border-b rounded-bl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t5a2) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                </div>
+                                                <div className="grid grid-cols-2 h-full">
+                                                    <div className={`h-full border-r border-b rounded-br-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t5b1) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                    <div className={`h-full border-l border-b rounded-bl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t5b2) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                </div>
+                                            </div>
+
+                                            {/* LIVELLO 6: CONVERGENZA SUPREMA (3 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-amber-300 tracking-widest">Livello 6 — Convergenza Suprema (3 PT/grado)</p>
+                                            <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                                                {renderNode(n.t6l)}
+                                                {renderNode(n.t6r)}
+                                            </div>
+
+                                            {/* CONVERGENZA 2 -> 1 */}
+                                            <div className="grid grid-cols-2 max-w-md mx-auto h-4">
+                                                <div className={`h-full border-r border-b rounded-br-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.t6l) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                                <div className={`h-full border-l border-b rounded-bl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.t6r) >= 1 ? "border-amber-400" : "border-gray-700"}`} />
+                                            </div>
+
+                                            {/* LIVELLO 7: APICE (4 pt/gr) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-amber-300 tracking-widest">Livello 7 — Apice del Ramo (4 PT/grado)</p>
+                                            {renderNode(n.t7, "w-72 mx-auto")}
+
+                                            <div className={`w-0.5 h-4 mx-auto ${rk(n.t7) >= 1 ? "bg-fuchsia-400" : "bg-gray-700"}`} />
+
+                                            {/* LIVELLO 8: PARAGON ENDGAME (5 pt/gr, fino a 10 gradi) */}
+                                            <p className="text-[9px] font-black uppercase text-center text-fuchsia-300 tracking-widest">Livello 8 — Paragon Endgame (5 PT/grado • Max 10)</p>
+                                            {renderNode(n.t8, "w-72 mx-auto")}
+
+                                            {/* SUPERBONUS 100% RAMO BASE */}
+                                            <div className={`mt-2.5 rounded-xl border-2 p-2.5 text-center ${
+                                                isBaseMaxed
+                                                    ? "bg-gradient-to-r from-amber-600/40 via-yellow-500/30 to-amber-600/40 border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.65)]"
+                                                    : "bg-gray-950/80 border-dashed border-gray-600"
+                                            }`}>
+                                                <p className={`text-xs font-black uppercase ${isBaseMaxed ? "text-amber-300" : "text-gray-400"}`}>
+                                                    {isBaseMaxed ? ("✅ ATTIVO — " + br.superBonusTitle) : ("🔒 " + br.superBonusTitle + " (" + baseSpent + "/" + baseMax + " pt)")}
+                                                </p>
+                                                <p className={`text-[10px] mt-0.5 font-bold ${isBaseMaxed ? "text-white" : "text-gray-400"}`}>
+                                                    {br.superBonusDesc}
+                                                </p>
+                                            </div>
+
+                                            {/* ========================================================= */}
+                                            {/* SLOT RELIQUIA / GLIFO STILE DIABLO + RAMO SEGRETO 5 NODI  */}
+                                            {/* ========================================================= */}
+                                            <div className="mt-4 pt-3 border-t-2 border-fuchsia-500/60 space-y-2">
+                                                <div className="bg-gradient-to-r from-fuchsia-950/90 via-indigo-950/90 to-purple-950/90 border-2 border-fuchsia-400 rounded-xl p-3 space-y-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div>
+                                                            <p className="text-xs font-black text-fuchsia-300 uppercase">
+                                                                💎 Slot Catalizzatore — {br.relicBranchTitle}
+                                                            </p>
+                                                            <p className="text-[10px] text-gray-300">
+                                                                Incastona una Reliquia trovata nella storia (dallo Zaino) o un Glifo dei Boss per ottenere Risonanza e sbloccare 5 nodi segreti!
+                                                            </p>
+                                                        </div>
+                                                        {!socketedRelic && (
+                                                            <button
+                                                                onClick={craftSparkGlyphFromShards}
+                                                                className="bg-cyan-600 hover:bg-cyan-500 text-black font-black text-[10px] px-2.5 py-1.5 rounded-lg shrink-0 shadow"
+                                                            >
+                                                                ✨ Forgia Glifo (5✨)
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    {socketedRelic ? (
+                                                        <div className="flex items-center justify-between gap-2.5 bg-black/65 border border-amber-400 rounded-xl p-2">
+                                                            <div className="flex items-center gap-2 min-w-0">
+                                                                {!socketedRelic.isGlyph ? (
+                                                                    <img
+                                                                        src={getItemArtUrl(socketedRelic)}
+                                                                        alt={socketedRelic.name}
+                                                                        className="w-11 h-11 rounded-lg object-cover border border-amber-300 shrink-0"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="w-11 h-11 rounded-lg bg-fuchsia-900 border border-fuchsia-300 flex items-center justify-center text-2xl shrink-0">
+                                                                        {socketedRelic.icon || "💎"}
+                                                                    </div>
+                                                                )}
+                                                                <div className="min-w-0">
+                                                                    <p className="text-xs font-black text-amber-300 truncate">{socketedRelic.name}</p>
+                                                                    <p className="text-[10px] text-emerald-300 font-bold">
+                                                                        ✨ Risonanza Attiva: +{getRelicResonancePower(socketedRelic)} {br.mainStat.toUpperCase()} e +{getRelicResonancePower(socketedRelic)} COS • Ramo Segreto SBLOCCATO!
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                            <button
+                                                                onClick={() => unsocketRelicFromTalentBranch(br.id)}
+                                                                className="bg-red-900 hover:bg-red-700 text-white font-black text-[10px] px-2.5 py-1.5 rounded-lg shrink-0"
+                                                            >
+                                                                🔓 Estrai
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-1.5">
+                                                            {ownedGlyphs.length > 0 && (
+                                                                <div className="space-y-1">
+                                                                    <p className="text-[9px] font-black uppercase text-cyan-300">💎 Glifi della Scintilla trovati ({ownedGlyphs.length}):</p>
+                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                        {ownedGlyphs.map(gl => (
+                                                                            <button
+                                                                                key={gl.uid}
+                                                                                onClick={() => socketRelicIntoTalentBranch(br.id, "glyph", gl.uid)}
+                                                                                className="bg-fuchsia-800 hover:bg-fuchsia-600 border border-fuchsia-300 text-white text-[10px] font-black px-2.5 py-1 rounded-lg active:scale-95"
+                                                                            >
+                                                                                + Incastona {gl.name}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                            {eligibleBackpackRelics.length > 0 ? (
+                                                                <div className="space-y-1">
+                                                                    <p className="text-[9px] font-black uppercase text-amber-300">🎒 Oppure incastona un Oggetto/Reliquia dallo Zaino ({eligibleBackpackRelics.length}):</p>
+                                                                    <div className="flex flex-wrap gap-1.5">
+                                                                        {eligibleBackpackRelics.map(entry => (
+                                                                            <button
+                                                                                key={entry.idx}
+                                                                                onClick={() => socketRelicIntoTalentBranch(br.id, "inventory", entry.idx)}
+                                                                                className="bg-gray-900 hover:bg-amber-600 hover:text-black border border-amber-500/70 text-amber-200 text-[10px] font-black px-2 py-1 rounded-lg active:scale-95"
+                                                                            >
+                                                                                💎 {entry.item.name} (+{getRelicResonancePower(entry.item)} Ris.)
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            ) : ownedGlyphs.length === 0 && (
+                                                                <p className="text-[10px] text-gray-400 italic">
+                                                                    Sconfiggi un Boss per droppare un Glifo, forgialo con 5✨ oppure tieni un equipaggiamento nello Zaino da incastonare qui!
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* ALBERO SEGRETO 5 NODI (1 -> 2 -> 2) */}
+                                                <div className={socketedRelic ? "space-y-1" : "space-y-1 opacity-45"}>
+                                                    <p className="text-[9px] font-black uppercase text-center text-fuchsia-300 tracking-widest">
+                                                        Ramo Segreto della Reliquia — Grado 1 (3 PT) ➔ Grado 2 (4 PT) ➔ Grado 3 (5 PT)
+                                                    </p>
+                                                    {renderNode(n.rel1, "w-72 mx-auto")}
+                                                    <div className="grid grid-cols-2 max-w-md mx-auto h-4">
+                                                        <div className={`h-full border-r border-t rounded-tr-lg mx-auto w-1/2 translate-x-1/2 ${rk(n.rel1) >= 1 ? "border-fuchsia-400" : "border-gray-700"}`} />
+                                                        <div className={`h-full border-l border-t rounded-tl-lg mx-auto w-1/2 -translate-x-1/2 ${rk(n.rel1) >= 1 ? "border-fuchsia-400" : "border-gray-700"}`} />
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                                                        {renderNode(n.rel2a)}
+                                                        {renderNode(n.rel2b)}
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto h-3.5">
+                                                        <div className={`w-0.5 h-full mx-auto ${rk(n.rel2a) >= 1 ? "bg-fuchsia-400" : "bg-gray-700"}`} />
+                                                        <div className={`w-0.5 h-full mx-auto ${rk(n.rel2b) >= 1 ? "bg-fuchsia-400" : "bg-gray-700"}`} />
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
+                                                        {renderNode(n.rel3a)}
+                                                        {renderNode(n.rel3b)}
+                                                    </div>
+
+                                                    <div className={`mt-2 rounded-xl border-2 p-2.5 text-center ${
+                                                        isRelicMaxed
+                                                            ? "bg-gradient-to-r from-fuchsia-700/50 via-amber-500/35 to-fuchsia-700/50 border-fuchsia-300 shadow-[0_0_22px_rgba(232,121,249,0.75)]"
+                                                            : "bg-gray-950/80 border-dashed border-fuchsia-900"
+                                                    }`}>
+                                                        <p className={`text-xs font-black uppercase ${isRelicMaxed ? "text-fuchsia-200" : "text-gray-400"}`}>
+                                                            {isRelicMaxed ? ("✅ ATTIVO — " + br.relicSuperTitle) : ("🔒 " + br.relicSuperTitle + " (" + relicSpent + "/" + relicMax + " pt)")}
+                                                        </p>
+                                                        <p className={`text-[10px] mt-0.5 font-bold ${isRelicMaxed ? "text-white" : "text-gray-400"}`}>
+                                                            {br.relicSuperDesc}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -23529,7 +24150,7 @@
                                 const tInfo = getHeroTalentBonuses(character);
                                 return (
                                     <p className="font-black text-indigo-950 text-[10px] border-t border-gray-300 pt-0.5">
-                                        ✨ Scintilla ({getHeroSpentSparkPoints(character)}/{getHeroTotalSparkPoints(character)} pt): ⚔️{getBranchSpentPoints(character, "martial")}/15 • 🔮{getBranchSpentPoints(character, "arcane")}/15 • 🛡️{getBranchSpentPoints(character, "warden")}/15 • 🗡️{getBranchSpentPoints(character, "shadow")}/15
+                                        ✨ Scintilla ({getHeroSpentSparkPoints(character)}/{getHeroTotalSparkPoints(character)} pt): ⚔️{getBranchSpentPoints(character, "martial")} • 🔮{getBranchSpentPoints(character, "arcane")} • 🛡️{getBranchSpentPoints(character, "warden")} • 🗡️{getBranchSpentPoints(character, "shadow")}
                                         {tInfo.completedBranches.length > 0 ? (" — " + tInfo.completedBranches.join(" • ")) : ""}
                                     </p>
                                 );
@@ -23765,7 +24386,7 @@
 
                 <div>
                     <label className="block text-gray-300 font-bold text-xs mb-1">Nome Eroe</label>
-                    <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="es. Artimex, Rin, Kaelen..." className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white font-bold text-sm outline-none focus:border-amber-500" />
+                    <input type="text" value={name} onChange={e=>setName(e.target.value)} placeholder="es. Arthes, Rin, Kaelen..." className="w-full bg-gray-900 border border-gray-600 rounded-lg p-3 text-white font-bold text-sm outline-none focus:border-amber-500" />
                 </div>
                 
                 <div>
