@@ -9308,6 +9308,321 @@
         };
 
         // ============================================================================
+        // --- DADO PLANARE & CARTE PIANO (MTG PLANECHASE IN BATTAGLIA)             ---
+        // ============================================================================
+        const [showPlanechaseModal, setShowPlanechaseModal] = useState(false);
+        const [activePlaneId, setActivePlaneId] = useState(null);
+        const [planarRollsThisTurn, setPlanarRollsThisTurn] = useState(0);
+        const [isRollingPlanarDie, setIsRollingPlanarDie] = useState(false);
+        const [isPlaneWarping, setIsPlaneWarping] = useState(false);
+        const [planarDieFace, setPlanarDieFace] = useState("idle"); // "idle" | "blank" | "planeswalk" | "chaos"
+        const [planarLastMessage, setPlanarLastMessage] = useState("");
+
+        // Pulizia automatica del Piano attivo al termine di ogni battaglia
+        useEffect(() => {
+            if (!combatState) {
+                setShowPlanechaseModal(false);
+                setActivePlaneId(null);
+                setPlanarRollsThisTurn(0);
+                setIsRollingPlanarDie(false);
+                setIsPlaneWarping(false);
+                setPlanarDieFace("idle");
+                setPlanarLastMessage("");
+            }
+        }, [Boolean(combatState)]);
+
+        const PLANECHASE_DECK_DB = [
+            {
+                id: "gavony", name: "Gavony", planeType: "Piano — Innistrad",
+                scryfallName: "Gavony", fallbackBg: "./bg_innistrad.png", accent: "border-slate-300",
+                staticDesc: "Cure D8 +6 PV e ogni colpo a segno rigenera +4 PV all'eroe attivo.",
+                chaosDesc: "Luce di Avacyn: tutti gli eroi vivi recuperano subito il 25% dei PV Max!",
+                mods: { healD8: 6, hitHeal: 4 }
+            },
+            {
+                id: "jund", name: "Jund", planeType: "Piano — Alara",
+                scryfallName: "Jund", fallbackBg: "./bg_shiv.png", accent: "border-orange-500",
+                staticDesc: "+8 Danni a tutti gli attacchi fisici (FOR/AGI), ma il nemico infligge +2 Danni extra.",
+                chaosDesc: "Eruzione di Jund: il nemico subisce subito danni pari al 12% dei suoi PV Max!",
+                mods: { physDmg: 8, enemyExtraDmg: 2 }
+            },
+            {
+                id: "bant", name: "Bant", planeType: "Piano — Alara",
+                scryfallName: "Bant", fallbackBg: "./bg_benalia.png", accent: "border-amber-300",
+                staticDesc: "-4 Danni subiti da tutta la Compagnia e +2 a tutti i tiri D20.",
+                chaosDesc: "Scudo di Bant: tutti gli eroi vivi curano +18 PV e ottengono +2 Mana!",
+                mods: { dmgRed: 4, allRoll: 2 }
+            },
+            {
+                id: "naya", name: "Naya", planeType: "Piano — Alara",
+                scryfallName: "Naya", fallbackBg: "./bg_llanowar.png", accent: "border-emerald-400",
+                staticDesc: "Critico FOR 19–20 e +15 Danni extra a Cavalcature e Famigli!",
+                chaosDesc: "Ruggito dei Gargantua: una bestia colossale infligge 30 + Liv. Eroe danni al nemico!",
+                mods: { strCrit19: true, mountBonus: 15, famBonus: 15 }
+            },
+            {
+                id: "grixis", name: "Grixis", planeType: "Piano — Alara",
+                scryfallName: "Grixis", fallbackBg: "./bg_urborg.png", accent: "border-purple-500",
+                staticDesc: "Ogni attacco infligge +5 Danni extra e +2 Segnalini Veleno/Necrosi!",
+                chaosDesc: "Mietitura di Grixis: risucchia 25 + Liv. Eroe PV dal nemico curando l'eroe attivo!",
+                mods: { allDmg: 5, extraPoison: 2 }
+            },
+            {
+                id: "shiv", name: "Shiv", planeType: "Piano — Dominaria",
+                scryfallName: "Shiv", fallbackBg: "./bg_shiv.png", accent: "border-red-500",
+                staticDesc: "+8 Danni Magici (MAG) e Critico MAG 19–20!",
+                chaosDesc: "Soffio Draconico: 35 + Liv. Eroe danni di fuoco al nemico e distrugge TUTTE le sue pedine!",
+                mods: { magDmg: 8, magCrit19: true }
+            },
+            {
+                id: "llanowar", name: "Llanowar", planeType: "Piano — Dominaria",
+                scryfallName: "Llanowar", fallbackBg: "./bg_llanowar.png", accent: "border-green-400",
+                staticDesc: "+5 Danni fisici (FOR/AGI) e +5 PV rigenerati su ogni colpo a segno.",
+                chaosDesc: "Furia di Gea: attiva subito Crescita Gigante (+FOR/Danni) e +2 Mana a tutta la Compagnia!",
+                mods: { physDmg: 5, hitHeal: 5 }
+            },
+            {
+                id: "tolaria_west", name: "Accademia di Tolaria Ovest", planeType: "Piano — Dominaria",
+                scryfallName: "Academy at Tolaria West", fallbackBg: "./bg_tolaria.png", accent: "border-cyan-400",
+                staticDesc: "+4 al tiro D20 Magia (MAG) e +6 Danni Magici!",
+                chaosDesc: "Stasi Temporale: prosciuga TUTTO il Mana Blu (💧) nemico e dona +3 Mana a tutti gli eroi!",
+                mods: { magRoll: 4, magDmg: 6 }
+            },
+            {
+                id: "tazeem", name: "Tazeem", planeType: "Piano — Zendikar",
+                scryfallName: "Tazeem", fallbackBg: "./bg_zendikar.png", accent: "border-teal-400",
+                staticDesc: "+3 a TUTTI i tiri D20 (FOR, AGI e MAG) della Compagnia!",
+                chaosDesc: "Torbido di Zendikar: infligge 20 + Liv. Eroe danni al nemico e +2 Mana a tutti gli eroi!",
+                mods: { allRoll: 3 }
+            },
+            {
+                id: "goldmeadow", name: "Pratodoro (Goldmeadow)", planeType: "Piano — Lorwyn",
+                scryfallName: "Goldmeadow", fallbackBg: "./bg_benalia.png", accent: "border-yellow-400",
+                staticDesc: "Ogni colpo andato a segno ruba +25 🪙 Monete d'Oro extra!",
+                chaosDesc: "Tesoro dei Kithkin: la Compagnia ottiene +100 🪙 Oro, +1 💎 Tesoro e +2 ✨ Scaglie Arcane!",
+                mods: { goldOnHit: 25 }
+            },
+            {
+                id: "kessig", name: "Kessig", planeType: "Piano — Innistrad",
+                scryfallName: "Kessig", fallbackBg: "./bg_innistrad.png", accent: "border-rose-500",
+                staticDesc: "Critico su FOR e AGI 19–20 e +14 Danni Critici!",
+                chaosDesc: "Luna di Sangue: infligge 28 + Liv. Eroe danni al nemico e attiva Crescita Gigante!",
+                mods: { strCrit19: true, agiCrit19: true, critDmg: 14 }
+            },
+            {
+                id: "izzet_maze", name: "Labirinto a Vapore Izzet", planeType: "Piano — Ravnica",
+                scryfallName: "Izzet Steam Maze", fallbackBg: "./bg_ravnica.png", accent: "border-fuchsia-400",
+                staticDesc: "+5 Danni a TUTTI gli attacchi (FOR/AGI/MAG) e +2 al tiro D20!",
+                chaosDesc: "Sovraccarico Izzet: 32 + Liv. Eroe danni elettrici al nemico ed elimina fino a 2 pedine!",
+                mods: { allDmg: 5, allRoll: 2 }
+            }
+        ];
+
+        const getActivePlaneObj = () => {
+            if (!activePlaneId) return null;
+            return PLANECHASE_DECK_DB.find(p => p.id === activePlaneId) || null;
+        };
+
+        const getPlaneArtUrl = (planeObj) => {
+            if (!planeObj) return "./bg_nexus.png";
+            return "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(planeObj.scryfallName) + "&format=image&version=art_crop";
+        };
+
+        const hasPlaneswalkerForDie = () => {
+            if (typeof partyHasPlaneswalker !== "undefined" && partyHasPlaneswalker) return true;
+            if (character && character.sparkIgnited) return true;
+            return Array.isArray(party) && party.some(h => h && h.sparkIgnited);
+        };
+
+        const getPlanarRollCost = () => planarRollsThisTurn * 15;
+
+        const triggerPlaneWarpToRandom = (excludeId) => {
+            const pool = PLANECHASE_DECK_DB.filter(p => p.id !== excludeId);
+            const nextPlane = pool[Math.floor(Math.random() * pool.length)] || PLANECHASE_DECK_DB[0];
+            setIsPlaneWarping(true);
+            setActivePlaneId(nextPlane.id);
+            if (typeof playTriadSfx === "function") playTriadSfx("place");
+            setTimeout(() => setIsPlaneWarping(false), 900);
+            return nextPlane;
+        };
+
+        const openPlanarDieOverlay = () => {
+            if (!combatState || !character) return;
+            if (!hasPlaneswalkerForDie()) {
+                return alert("🔒 Il Dado Planare richiede almeno un Planeswalker nella Compagnia (accendi prima la Scintilla a un eroe)!");
+            }
+            setShowPlanechaseModal(true);
+            if (!activePlaneId) {
+                const firstPlane = triggerPlaneWarpToRandom(null);
+                setPlanarDieFace("planeswalk");
+                setPlanarLastMessage("🌌 VELO PLANARE APERTO! La battaglia si sposta su **" + firstPlane.name + "** (" + firstPlane.planeType + ")!");
+                setCombatState(prev => prev ? Object.assign({}, prev, {
+                    log: ["🌌✨ PLANESWALK INIZIALE! La battaglia si sposta su " + firstPlane.name + ": " + firstPlane.staticDesc].concat(prev.log || [])
+                }) : prev);
+            }
+        };
+
+        const applyActivePlaneChaos = (planeObj) => {
+            if (!planeObj || !combatState || !character) return;
+            const heroLvl = (character.level || 1) + (character.secondaryLevel || 0);
+            const list = party.length > 0 ? party.slice() : [character];
+            let msg = "";
+
+            const dealSafeChaosDmg = (rawDmg, wipeTokensCount) => {
+                let actualDealt = 0;
+                setCombatState(prev => {
+                    if (!prev) return prev;
+                    const safeFloor = prev.currentHP > 1 ? 1 : prev.currentHP;
+                    const newHP = Math.max(safeFloor, prev.currentHP - rawDmg);
+                    actualDealt = Math.max(0, prev.currentHP - newHP);
+                    let nextTokens = Array.isArray(prev.enemyTokens) ? prev.enemyTokens.slice() : [];
+                    if (wipeTokensCount === "all") nextTokens = [];
+                    else if (typeof wipeTokensCount === "number" && wipeTokensCount > 0) nextTokens = nextTokens.slice(wipeTokensCount);
+                    const finishHint = newHP <= 1 ? " (Rimasto a 1 PV: dagli il colpo di grazia!)" : "";
+                    return Object.assign({}, prev, {
+                        currentHP: newHP,
+                        enemyTokens: nextTokens,
+                        log: ["🌀✨ CAOS DI " + planeObj.name.toUpperCase() + "! Infligge " + actualDealt + " danni a " + prev.name + "!" + finishHint].concat(prev.log || [])
+                    });
+                });
+                return rawDmg;
+            };
+
+            const grantPartyManaAndHeal = (manaGain, healFlat, healPct) => {
+                const updatedParty = list.map(h => {
+                    if (h.status === "dead") return h;
+                    const maxH = getFinalStats(h).maxHP;
+                    const addHp = (healFlat || 0) + (healPct ? Math.round(maxH * healPct) : 0);
+                    const pool = Object.assign({}, h.manaPool || {});
+                    if (manaGain > 0) {
+                        (h.manaIdentity || ["W"]).forEach(c => { pool[c] = Math.min(12, (pool[c] || 0) + manaGain); });
+                    }
+                    return Object.assign({}, h, {
+                        currentHP: Math.min(maxH, (h.currentHP || 1) + addHp),
+                        manaPool: pool
+                    });
+                });
+                savePartyState(updatedParty);
+            };
+
+            if (planeObj.id === "gavony") {
+                grantPartyManaAndHeal(0, 0, 0.25);
+                msg = "🌀✨ CAOS DI GAVONY! Luce di Avacyn: tutti gli eroi vivi recuperano +25% PV Max!";
+            } else if (planeObj.id === "jund") {
+                const d = Math.max(15, Math.round(combatState.maxHP * 0.12));
+                dealSafeChaosDmg(d, 0);
+                msg = "🌀🌋 CAOS DI JUND! Eruzione vulcanica: " + d + " danni al nemico!";
+            } else if (planeObj.id === "bant") {
+                grantPartyManaAndHeal(2, 18, 0);
+                msg = "🌀🛡️ CAOS DI BANT! Tutti gli eroi vivi curano +18 PV e ottengono +2 Mana!";
+            } else if (planeObj.id === "naya") {
+                const d = 30 + heroLvl;
+                dealSafeChaosDmg(d, 0);
+                msg = "🌀🦖 CAOS DI NAYA! Un Gargantua travolge il nemico infliggendo " + d + " danni!";
+            } else if (planeObj.id === "grixis") {
+                const d = 25 + heroLvl;
+                dealSafeChaosDmg(d, 0);
+                const maxH = getFinalStats(character).maxHP;
+                saveCharState(Object.assign({}, character, { currentHP: Math.min(maxH, (character.currentHP || 1) + d) }));
+                msg = "🌀💀 CAOS DI GRIXIS! Risucchiati " + d + " PV dal nemico e curati su " + character.name + "!";
+            } else if (planeObj.id === "shiv") {
+                const d = 35 + heroLvl;
+                dealSafeChaosDmg(d, "all");
+                msg = "🌀🔥 CAOS DI SHIV! Soffio Draconico: " + d + " danni al nemico e TUTTE le pedine incenerite!";
+            } else if (planeObj.id === "llanowar") {
+                grantPartyManaAndHeal(2, 0, 0);
+                setGiantGrowthActive(true);
+                msg = "🌀🌳 CAOS DI LLANOWAR! Crescita Gigante attiva e +2 Mana a tutta la Compagnia!";
+            } else if (planeObj.id === "tolaria_west") {
+                grantPartyManaAndHeal(3, 0, 0);
+                setCombatState(prev => prev ? Object.assign({}, prev, {
+                    blueMana: 0,
+                    log: ["🌀⏳ CAOS DI TOLARIA! Mana Blu (💧) nemico azzerato e +3 Mana alla Compagnia!"].concat(prev.log || [])
+                }) : prev);
+                msg = "🌀⏳ CAOS DI TOLARIA! Tutto il Mana Blu (💧) del nemico è azzerato e +3 Mana agli eroi!";
+            } else if (planeObj.id === "tazeem") {
+                const d = 20 + heroLvl;
+                dealSafeChaosDmg(d, 0);
+                grantPartyManaAndHeal(2, 0, 0);
+                msg = "🌀💎 CAOS DI TAZEEM! Torbido di Zendikar: " + d + " danni al nemico e +2 Mana a tutti!";
+            } else if (planeObj.id === "goldmeadow") {
+                saveCharState(Object.assign({}, character, {
+                    gold: (character.gold || 0) + 100,
+                    treasures: (character.treasures || 0) + 1,
+                    arcaneShards: (character.arcaneShards || 0) + 2
+                }));
+                msg = "🌀🪙 CAOS DI PRATODORO! +100 🪙 Oro, +1 💎 Tesoro e +2 ✨ Scaglie Arcane per " + character.name + "!";
+            } else if (planeObj.id === "kessig") {
+                const d = 28 + heroLvl;
+                dealSafeChaosDmg(d, 0);
+                setGiantGrowthActive(true);
+                msg = "🌀🐺 CAOS DI KESSIG! Luna di Sangue: " + d + " danni al nemico e Crescita Gigante attiva!";
+            } else if (planeObj.id === "izzet_maze") {
+                const d = 32 + heroLvl;
+                dealSafeChaosDmg(d, 2);
+                msg = "🌀⚡ CAOS IZZET! Sovraccarico elettrico: " + d + " danni al nemico e fino a 2 pedine spazzate via!";
+            }
+
+            if (msg && planeObj.id !== "tolaria_west" && planeObj.id !== "jund" && planeObj.id !== "naya" && planeObj.id !== "grixis" && planeObj.id !== "shiv" && planeObj.id !== "tazeem" && planeObj.id !== "kessig" && planeObj.id !== "izzet_maze") {
+                setCombatState(prev => prev ? Object.assign({}, prev, {
+                    log: [msg].concat(prev.log || [])
+                }) : prev);
+            }
+            setPlanarLastMessage(msg);
+            if (typeof playTriadSfx === "function") playTriadSfx("win");
+        };
+
+        const rollPlanarDie = () => {
+            if (!combatState || !character || isRollingPlanarDie) return;
+            if (!hasPlaneswalkerForDie()) {
+                return alert("🔒 Serve almeno un Planeswalker nel party per lanciare il Dado Planare!");
+            }
+            const cost = getPlanarRollCost();
+            if (cost > 0) {
+                if ((character.gold || 0) < cost) {
+                    return alert("Servono " + cost + " 🪙 Monete d'Oro per rilanciare il Dado Planare in questo turno (il prossimo turno tornerà GRATIS)!");
+                }
+                saveCharState(Object.assign({}, character, { gold: character.gold - cost }));
+            }
+
+            setPlanarRollsThisTurn(planarRollsThisTurn + 1);
+            setIsRollingPlanarDie(true);
+            setPlanarLastMessage("🎲 Il Dado Planare gira nella Cieca Eternità...");
+
+            const animFaces = ["blank", "planeswalk", "blank", "chaos", "blank", "planeswalk"];
+            let tick = 0;
+            const intervalId = setInterval(() => {
+                setPlanarDieFace(animFaces[tick % animFaces.length]);
+                tick += 1;
+            }, 95);
+
+            setTimeout(() => {
+                clearInterval(intervalId);
+                setIsRollingPlanarDie(false);
+
+                // Dado Planare ufficiale MTG (6 facce: 1 Planeswalk, 1 Caos, 4 Vuote)
+                const roll = Math.floor(Math.random() * 6);
+                const curPlane = getActivePlaneObj();
+
+                if (roll === 0 || !curPlane) {
+                    const nextP = triggerPlaneWarpToRandom(curPlane ? curPlane.id : null);
+                    setPlanarDieFace("planeswalk");
+                    setPlanarLastMessage("🌌 PLANESWALK! Viaggi su **" + nextP.name + "** — " + nextP.staticDesc);
+                    setCombatState(prev => prev ? Object.assign({}, prev, {
+                        log: ["🌌✨ PLANESWALK! Il Piano cambia in " + nextP.name + " (" + nextP.planeType + "): " + nextP.staticDesc].concat(prev.log || [])
+                    }) : prev);
+                } else if (roll === 1) {
+                    setPlanarDieFace("chaos");
+                    applyActivePlaneChaos(curPlane);
+                } else {
+                    setPlanarDieFace("blank");
+                    setPlanarLastMessage("⬜ Faccia Vuota! Rimani su " + curPlane.name + ". Puoi rilanciare (" + ((planarRollsThisTurn + 1) * 15) + " 🪙) o tornare all'Arena.");
+                    if (typeof playTriadSfx === "function") playTriadSfx("flip_bad");
+                }
+            }, 720);
+        };
+
+        // ============================================================================
         // --- MODULO D: STORY FLAGS, CRONACHE RAMIFICATE & BOSS CON RELIQUIE       ---
         // ============================================================================
         const [showChroniclesModal, setShowChroniclesModal] = useState(false);
@@ -16487,6 +16802,18 @@
                 }
             }
 
+            const pDefObj = (typeof getActivePlaneObj === "function") ? getActivePlaneObj() : null;
+            if (pDefObj && pDefObj.mods) {
+                if (pDefObj.mods.dmgRed) {
+                    rawDmg = Math.max(1, rawDmg - pDefObj.mods.dmgRed);
+                    wardNote += ` 🌌 [${pDefObj.name} -${pDefObj.mods.dmgRed}]`;
+                }
+                if (pDefObj.mods.enemyExtraDmg) {
+                    rawDmg += pDefObj.mods.enemyExtraDmg;
+                    wardNote += ` 🌋 [${pDefObj.name} +${pDefObj.mods.enemyExtraDmg}]`;
+                }
+            }
+
             let vigilanceNote = "";
             let finalDmg = rawDmg;
             if (targetStats.keywords.includes("Cautela")) {
@@ -16926,13 +17253,17 @@
                 ? Math.max(14, combatState.dc - 4)
                 : (combatState.dc + (ratShieldCount >= 2 ? 2 : 0));
 
-            const total = rawD20 + baseStatVal + humanBonus + firstStrikeRollBonus + treasureBonus + growthBonus + exaltedRoll + talentRollBonus;
+            const pMods = (typeof getActivePlaneObj === "function" && getActivePlaneObj()) ? (getActivePlaneObj().mods || {}) : null;
+            const planeRollBonus = pMods ? ((pMods.allRoll || 0) + (actionStat === "mag" ? (pMods.magRoll || 0) : 0)) : 0;
+
+            const total = rawD20 + baseStatVal + humanBonus + firstStrikeRollBonus + treasureBonus + growthBonus + exaltedRoll + talentRollBonus + planeRollBonus;
 
             let breakdownParts = [`Dado (${rawD20})`, `${actionStat.toUpperCase()} (${baseStatVal})`];
             if (humanBonus) breakdownParts.push(`Umano (+1)`);
             if (firstStrikeRollBonus) breakdownParts.push(`Att.Imp (+2)`);
             if (exaltedRoll) breakdownParts.push(`Esaltato (+3)`);
             if (talentRollBonus) breakdownParts.push(`Talento (+${talentRollBonus})`);
+            if (planeRollBonus) breakdownParts.push(`Piano (+${planeRollBonus})`);
             if (treasureBonus) breakdownParts.push(`Tesoro (+5)`);
             if (growthBonus) breakdownParts.push(`Crescita (+6)`);
             const formulaStr = `${breakdownParts.join("+")} = ${total}`;
@@ -16941,7 +17272,11 @@
             const critMin = tBon
                 ? (actionStat === "str" ? (tBon.strCritMin || 20) : (actionStat === "agi" ? (tBon.agiCritMin || 20) : (tBon.magCritMin || 20)))
                 : 20;
-            const isCrit = rawD20 >= critMin;
+            const planeCritMin = pMods
+                ? ((actionStat === "str" && pMods.strCrit19) || (actionStat === "agi" && pMods.agiCrit19) || (actionStat === "mag" && pMods.magCrit19) ? 19 : 20)
+                : 20;
+            const finalCritMin = Math.min(critMin, planeCritMin);
+            const isCrit = rawD20 >= finalCritMin;
             const isFumble = rawD20 === 1 && !treasureBonus;
             const hit = isCrit || (!isFumble && total >= effectiveDC);
 
@@ -17003,6 +17338,16 @@
                         dmg += necrosis;
                         kwNotes.push(`☠️ Tocco Letale (15% PV) +${necrosis}`);
                     }
+                }
+            }
+
+            if (pMods) {
+                const planeExtraDmg = (pMods.allDmg || 0)
+                    + (actionStat !== "mag" ? (pMods.physDmg || 0) : (pMods.magDmg || 0))
+                    + (isCrit ? (pMods.critDmg || 0) : 0);
+                if (planeExtraDmg > 0) {
+                    dmg += planeExtraDmg;
+                    kwNotes.push("🌌 Piano +" + planeExtraDmg);
                 }
             }
 
@@ -17118,6 +17463,22 @@
                         turnLog.unshift(`🪙 Mani Leste: ${newHero.name} sottrae +${stolenGold} Monete d'Oro!`);
                     }
                 }
+                // EFFETTI STATICI DEL PIANO ATTIVO SU COLPO + RESET COSTO DADO PLANARE PER IL NUOVO TURNO
+                const activeP = (typeof getActivePlaneObj === "function") ? getActivePlaneObj() : null;
+                if (activeP && activeP.mods) {
+                    if (activeP.mods.hitHeal > 0) {
+                        newHero.currentHP = Math.min(stats.maxHP, newHero.currentHP + activeP.mods.hitHeal);
+                        turnLog.unshift("🌌 " + activeP.name + " rigenera +" + activeP.mods.hitHeal + " PV a " + newHero.name + "!");
+                    }
+                    if (!targetTok && activeP.mods.extraPoison > 0) {
+                        newPoison += activeP.mods.extraPoison;
+                    }
+                    if (activeP.mods.goldOnHit > 0) {
+                        newHero.gold = (newHero.gold || 0) + activeP.mods.goldOnHit;
+                        turnLog.unshift("🌌 " + activeP.name + ": +" + activeP.mods.goldOnHit + " 🪙 Monete d'Oro!");
+                    }
+                }
+                if (typeof setPlanarRollsThisTurn === "function") setPlanarRollsThisTurn(0);
                 if (newHero.activeAura && newHero.activeAura.id === "curiosity_aura") {
                     const mainC = (newHero.manaIdentity && newHero.manaIdentity[0]) ? newHero.manaIdentity[0] : "U";
                     let pMap = Object.assign({}, newHero.manaPool || {});
@@ -18557,6 +18918,21 @@
                                         <span>✨ Lancia Aura (Incanta Creatura)</span>
                                         <span className="text-[10px] opacity-90">Incantatori</span>
                                     </button>
+                                    <button
+                                        onClick={openPlanarDieOverlay}
+                                         className={`px-2.5 py-2 rounded-xl text-[11px] font-black border-2 transition-all active:scale-95 shadow ${
+                                                    hasPlaneswalkerForDie()
+                                                        ? (activePlaneId
+                                                            ? "bg-gradient-to-r from-fuchsia-700 via-purple-700 to-indigo-700 hover:from-fuchsia-600 hover:to-indigo-600 text-amber-200 border-amber-300 shadow-[0_0_14px_rgba(217,70,239,0.75)]"
+                                                            : "bg-gradient-to-r from-indigo-800 to-fuchsia-800 hover:from-indigo-700 hover:to-fuchsia-700 text-white border-fuchsia-400")
+                                                        : "bg-gray-900/90 text-gray-400 border-gray-700 opacity-65"
+                                                }`}
+                                                title={hasPlaneswalkerForDie() ? "Apri la Carta Piano e lancia il Dado Planare (Planechase)" : "Richiede almeno un Planeswalker nel party"}
+                                            >
+                                                {hasPlaneswalkerForDie()
+                                                    ? (getActivePlaneObj() ? ("🌌 Piano: " + getActivePlaneObj().name + " (🎲)") : "🎲 Dado Planare")
+                                                    : "🔒 Dado Planare (Planeswalker)"}
+                                            </button>
                                     <button
                                         onClick={() => { setShowBattleOptionsModal(false); signDemonicPact(); }}
                                         className="bg-red-950 hover:bg-red-800 text-red-100 font-black py-3 px-4 rounded-xl text-xs uppercase shadow-lg border-2 border-red-500 flex justify-between items-center active:scale-95"
@@ -21785,6 +22161,161 @@
                                             </div>
                                         </div>
                                     )}
+                                </div>
+                            );
+                        })(),
+                        document.body
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MODALE GRANDE CARTA PIANO & DADO PLANARE (MTG PLANECHASE)             */}
+                    {/* ===================================================================== */}
+                    {showPlanechaseModal && combatState && character && ReactDOM.createPortal(
+                        (() => {
+                            const curPlane = getActivePlaneObj();
+                            const rollCost = getPlanarRollCost();
+                            const dieFaceIcon = planarDieFace === "planeswalk"
+                                ? "🌌"
+                                : (planarDieFace === "chaos" ? "🌀" : (planarDieFace === "blank" ? "⬜" : "🎲"));
+                            const dieFaceText = planarDieFace === "planeswalk"
+                                ? "PLANESWALK!"
+                                : (planarDieFace === "chaos" ? "CAOS SCATENATO!" : (planarDieFace === "blank" ? "VUOTO" : "PRONTO"));
+
+                            return (
+                                <div
+                                    onClick={() => !isRollingPlanarDie && setShowPlanechaseModal(false)}
+                                    className="fixed inset-0 w-screen h-[100dvh] z-[10025] bg-black/92 backdrop-blur-md flex items-center justify-center p-3 animate-fade"
+                                >
+                                    <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="w-full max-w-2xl max-h-[94dvh] overflow-y-auto space-y-3"
+                                    >
+                                        {/* CARTA PIANO IN GRANDE CON ANIMAZIONE WARP / CAOS */}
+                                        {curPlane && (
+                                            <div className={`relative rounded-2xl overflow-hidden border-4 ${curPlane.accent || "border-fuchsia-400"} bg-slate-950 shadow-[0_0_55px_rgba(192,38,211,0.65)] transition-all duration-500 ${
+                                                isPlaneWarping
+                                                    ? "scale-105 brightness-150 ring-4 ring-white"
+                                                    : (planarDieFace === "chaos" && !isRollingPlanarDie ? "ring-4 ring-amber-400 shadow-[0_0_65px_rgba(251,191,36,0.85)]" : "scale-100")
+                                            }`}>
+                                                {/* BARRA TITOLO CARTA PIANO STILE MTG PLANECHASE */}
+                                                <div className="bg-gradient-to-r from-indigo-950 via-fuchsia-950 to-indigo-950 border-b-2 border-amber-400/70 px-4 py-2 flex items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-fuchsia-300">
+                                                            🌌 {curPlane.planeType}
+                                                        </p>
+                                                        <h3 className="font-rpg-title text-lg sm:text-2xl font-black text-amber-300 truncate drop-shadow">
+                                                            {curPlane.name}
+                                                        </h3>
+                                                    </div>
+                                                    <button
+                                                        disabled={isRollingPlanarDie}
+                                                        onClick={() => setShowPlanechaseModal(false)}
+                                                        className="bg-red-900 hover:bg-red-700 text-white font-black text-xs px-3 py-1.5 rounded-lg border border-red-400 shrink-0"
+                                                    >
+                                                        ⚔️ Arena ✖
+                                                    </button>
+                                                </div>
+
+                                                {/* IMMAGINE GRANDE DEL PIANO (16:9 / PANORAMICA PLANECHASE) */}
+                                                <div className="relative w-full aspect-[16/10] bg-black overflow-hidden">
+                                                    <img
+                                                        key={curPlane.id}
+                                                        src={getPlaneArtUrl(curPlane)}
+                                                        alt={curPlane.name}
+                                                        onError={(e) => {
+                                                            const cur = e.target.getAttribute("src");
+                                                            if (cur !== curPlane.fallbackBg && cur !== "./bg_nexus.png") {
+                                                                e.target.src = curPlane.fallbackBg;
+                                                            } else if (cur !== "./bg_nexus.png") {
+                                                                e.target.src = "./bg_nexus.png";
+                                                            }
+                                                        }}
+                                                        className={`w-full h-full object-cover object-center transition-transform duration-700 ${isPlaneWarping ? "scale-125 blur-[2px]" : "scale-100"}`}
+                                                    />
+                                                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-black/25 pointer-events-none" />
+
+                                                    {/* EFFETTO VISIVO FLASH AL SALTO PLANARE O AL CAOS */}
+                                                    {isPlaneWarping && (
+                                                        <div className="absolute inset-0 bg-gradient-to-tr from-fuchsia-500/50 via-white/40 to-cyan-400/50 flex items-center justify-center animate-pulse">
+                                                            <span className="bg-black/85 border-2 border-white text-amber-300 font-rpg-title font-black text-lg sm:text-2xl px-5 py-2 rounded-full shadow-2xl uppercase tracking-widest">
+                                                                🌌 PLANESWALK!
+                                                            </span>
+                                                        </div>
+                                                    )}
+                                                    {planarDieFace === "chaos" && !isRollingPlanarDie && !isPlaneWarping && (
+                                                        <div className="absolute top-3 right-3 bg-amber-400 text-black font-black text-xs px-3 py-1 rounded-full border-2 border-white shadow-xl animate-bounce uppercase">
+                                                            🌀 Caos Attivato!
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* TESTO REGOLE DELLA CARTA PIANO (STATICO + CAOS) */}
+                                                <div className="p-3.5 sm:p-4 space-y-2.5 bg-gradient-to-b from-slate-950 to-indigo-950/90">
+                                                    <div className="bg-black/60 border border-cyan-500/60 rounded-xl p-2.5">
+                                                        <p className="text-[10px] font-black uppercase text-cyan-300 tracking-wider">✨ Effetto Permanente del Piano</p>
+                                                        <p className="text-xs sm:text-sm text-white font-bold mt-0.5 leading-snug">{curPlane.staticDesc}</p>
+                                                    </div>
+                                                    <div className="bg-black/60 border border-amber-500/70 rounded-xl p-2.5">
+                                                        <p className="text-[10px] font-black uppercase text-amber-300 tracking-wider">🌀 Quando ottieni CAOS sul Dado Planare</p>
+                                                        <p className="text-xs sm:text-sm text-amber-100 font-bold mt-0.5 leading-snug">{curPlane.chaosDesc}</p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* PANNELLO DADO PLANARE ANIMATO + PULSANTE LANCIO */}
+                                        <div className="bg-slate-950/95 border-2 border-fuchsia-400/80 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2.5">
+                                            <div className="flex items-center gap-3">
+                                                {/* CUBO DEL DADO PLANARE */}
+                                                <div className={`w-16 h-16 shrink-0 rounded-2xl border-2 flex flex-col items-center justify-center shadow-lg transition-all ${
+                                                    isRollingPlanarDie
+                                                        ? "bg-fuchsia-900 border-white animate-spin"
+                                                        : (planarDieFace === "chaos"
+                                                            ? "bg-amber-500 text-black border-white scale-110"
+                                                            : (planarDieFace === "planeswalk"
+                                                                ? "bg-fuchsia-600 text-white border-white scale-110"
+                                                                : "bg-gray-900 text-gray-200 border-fuchsia-500"))
+                                                }`}>
+                                                    <span className="text-2xl leading-none">{dieFaceIcon}</span>
+                                                    <span className="text-[8px] font-black uppercase mt-1 tracking-tighter text-center leading-none">
+                                                        {isRollingPlanarDie ? "..." : dieFaceText.split(" ")[0]}
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex-1 min-w-0 space-y-1">
+                                                    <p className="text-xs sm:text-sm font-bold text-white leading-snug">
+                                                        {planarLastMessage || "Lancia il Dado Planare (4 Vuote • 1 🌌 Planeswalk • 1 🌀 Caos)!"}
+                                                    </p>
+                                                    <p className="text-[10px] text-gray-400">
+                                                        Oro di {character.name}: <b className="text-amber-300">{character.gold || 0} 🪙</b> • 1° lancio del turno sempre GRATIS
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap gap-2">
+                                                <button
+                                                    disabled={isRollingPlanarDie}
+                                                    onClick={rollPlanarDie}
+                                                    className={`flex-1 font-rpg-title font-black py-3 px-4 rounded-xl text-xs sm:text-sm uppercase border-2 shadow-xl transition-all active:scale-95 ${
+                                                        isRollingPlanarDie
+                                                            ? "bg-gray-800 text-gray-400 border-gray-600"
+                                                            : "bg-gradient-to-r from-fuchsia-700 via-purple-600 to-indigo-700 hover:from-fuchsia-600 hover:to-indigo-600 text-white border-amber-300"
+                                                    }`}
+                                                >
+                                                    {isRollingPlanarDie
+                                                        ? "🎲 Lancio in corso..."
+                                                        : (rollCost === 0 ? "🎲 Lancia Dado Planare (GRATIS!)" : ("🎲 Rilancia Dado Planare (" + rollCost + " 🪙)"))}
+                                                </button>
+                                                <button
+                                                    disabled={isRollingPlanarDie}
+                                                    onClick={() => setShowPlanechaseModal(false)}
+                                                    className="bg-amber-500 hover:bg-amber-400 text-black font-black py-3 px-4 rounded-xl text-xs uppercase shadow active:scale-95"
+                                                >
+                                                    ⚔️ Torna all'Arena
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             );
                         })(),
