@@ -24923,6 +24923,7 @@
                                     <button onClick={() => setPendingDungeonInvite("tomb_annihilation")} className="bg-emerald-900 hover:bg-emerald-700 border border-emerald-400 text-emerald-200 text-xs font-black px-2.5 py-1.5 rounded-lg shadow">☠️ Dungeon 1: Tomba</button>
                                     <button onClick={() => setPendingDungeonInvite("undercity_pits")} className="bg-purple-900 hover:bg-purple-700 border border-purple-400 text-purple-200 text-xs font-black px-2.5 py-1.5 rounded-lg shadow">🕷️ Dungeon 2: Sottosuolo</button>
                                     <button onClick={() => setPendingDungeonInvite("phandelver_forge")} className="bg-amber-900 hover:bg-amber-700 border border-amber-400 text-amber-200 text-xs font-black px-2.5 py-1.5 rounded-lg shadow">💎 Dungeon 3: Forgia</button>
+                                    <button onClick={() => saveCharState(Object.assign({}, character, { sparkIgnited: !character.sparkIgnited }))} className="bg-fuchsia-900 hover:bg-fuchsia-700 border border-fuchsia-400 text-fuchsia-200 text-xs font-black px-2.5 py-1.5 rounded-lg shadow">{character && character.sparkIgnited ? "🌌 Spegni Scintilla" : "✨ Attiva Planeswalker"}</button>
                                     <button onClick={() => applyRewardsAndMove(character, { heal: 5 }, character.currentNode)} className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg shadow">+5 PV Gruppo</button>
                                 </div>
 
