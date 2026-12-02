@@ -8988,6 +8988,168 @@
         };
 
         // ============================================================================
+        // --- 😈 MAZZO INTRIGHI DEI BOSS (MTG ARCHENEMY)                           ---
+        // ============================================================================
+        const [pendingArchenemyInvite, setPendingArchenemyInvite] = useState(null); // { monsterKey, customWinNode, originalHP, originalExp, originalGold, isBossRush, rushIdx }
+        const [archenemyActive, setArchenemyActive] = useState(false);
+        const [archenemySchemeDeck, setArchenemySchemeDeck] = useState([]);
+        const [activeScheme, setActiveScheme] = useState(null); // { id, name, ... }
+        const [showSchemeOverlay, setShowSchemeOverlay] = useState(false);
+        const [isDrawingScheme, setIsDrawingScheme] = useState(false);
+        const [archenemyStats, setArchenemyStats] = useState({ schemesDrawn: 0 });
+
+        // Pulizia automatica a fine scontro
+        useEffect(() => {
+            if (!combatState) {
+                setArchenemyActive(false);
+                setArchenemySchemeDeck([]);
+                setActiveScheme(null);
+                setShowSchemeOverlay(false);
+                setIsDrawingScheme(false);
+                setArchenemyStats({ schemesDrawn: 0 });
+            }
+        }, [Boolean(combatState)]);
+
+        const ARCH_SCHEMES_DB = [
+            {
+                id: "convulsions", name: "I Delight in Your Convulsions",
+                scryfallName: "I Delight in Your Convulsions", fallbackBg: "./bg_urborg.png",
+                flavor: "«Ogni vostro sussulto è un'opera d'arte che intendo prolungare.»",
+                effectText: "Il Boss risucchia 6 PV all'eroe attivo per curarsi, e infligge 4 danni a tutta la Compagnia!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    const updated = list.map(h => {
+                        if (h.status === "dead") return h;
+                        const finalD = h.currentHP <= 6 ? h.currentHP - 1 : 4; 
+                        return Object.assign({}, h, { currentHP: Math.max(1, h.currentHP - finalD) });
+                    });
+                    saveParty(updated);
+                    setBoss(prev => Object.assign({}, prev, { currentHP: Math.min(prev.maxHP, prev.currentHP + 12) }));
+                    turnLog.unshift("😈 INTRIGO! Il Boss risucchia PV agli eroi per rigenerarsi (+12 PV)!");
+                }
+            },
+            {
+                id: "feed_machine", name: "Feed the Machine",
+                scryfallName: "Feed the Machine", fallbackBg: "./bg_grixis.png",
+                flavor: "«La mia vittoria richiede carburante. E voi ne avete in abbondanza.»",
+                effectText: "La Compagnia perde 1 Carica della Fortezza/Scuderia e l'eroe attivo perde -3 Mana di tutti i colori!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    const updated = list.map(h => {
+                        const pool = Object.assign({}, h.manaPool || {});
+                        Object.keys(pool).forEach(k => { pool[k] = Math.max(0, (pool[k] || 0) - 3); });
+                        return Object.assign({}, h, { manaPool: pool });
+                    });
+                    saveParty(updated);
+                    turnLog.unshift("😈 INTRIGO! Le riserve di Mana della Compagnia vengono prosciugate (-3 Mana)!");
+                }
+            },
+            {
+                id: "molten_realm", name: "Approach My Molten Realm",
+                scryfallName: "Approach My Molten Realm", fallbackBg: "./bg_shiv.png",
+                flavor: "«Il terreno stesso si ribella alla vostra patetica incursione.»",
+                effectText: "Pioggia di lava globale! 10 danni all'eroe attivo e 8 danni a tutte le pedine nemiche ed eroi in panchina!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    const updated = list.map(h => {
+                        if (h.status === "dead") return h;
+                        const deal = h.currentHP <= 10 ? h.currentHP - 1 : 8;
+                        return Object.assign({}, h, { currentHP: Math.max(1, h.currentHP - deal) });
+                    });
+                    saveParty(updated);
+                    turnLog.unshift("😈 INTRIGO! Un'ondata di fuoco investe il campo di battaglia!");
+                }
+            },
+            {
+                id: "civilization_collapse", name: "May Civilization Collapse",
+                scryfallName: "May Civilization Collapse", fallbackBg: "./bg_zendikar.png",
+                flavor: "«Tutto ciò che avete costruito tornerà ad essere polvere.»",
+                effectText: "Il crollo investe la borsa! La Compagnia perde 50 🪙 Oro, e il Boss guadagna +2 CD per questo round!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    const updated = list.map((h, i) => i === 0 ? Object.assign({}, h, { gold: Math.max(0, (h.gold || 0) - 50) }) : h);
+                    saveParty(updated);
+                    setBoss(prev => Object.assign({}, prev, { dc: prev.dc + 2 }));
+                    turnLog.unshift("😈 INTRIGO! Terremoto distruttivo (-50 🪙) e il Boss si fortifica (+2 CD)!");
+                }
+            },
+            {
+                id: "majesty_realms", name: "Realms Befitting My Majesty",
+                scryfallName: "Realms Befitting My Majesty", fallbackBg: "./bg_benalia.png",
+                flavor: "«Queste terre hanno finalmente trovato il loro vero sovrano.»",
+                effectText: "Il Boss erige baluardi spettrali: recupera subito 25 PV e ottiene un immunità totale a Trappole/Veleno per 2 turni!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    setBoss(prev => Object.assign({}, prev, { currentHP: Math.min(prev.maxHP, prev.currentHP + 25) }));
+                    turnLog.unshift("😈 INTRIGO! Il Boss si rigenera (+25 PV) e si circonda di barriere oscure!");
+                }
+            },
+            {
+                id: "good_time", name: "All in Good Time",
+                scryfallName: "All in Good Time", fallbackBg: "./bg_nexus.png",
+                flavor: "«Pazienza... la vostra fine era già scritta secoli fa.»",
+                effectText: "La linea temporale si piega: il Boss ottiene un attacco immediato a inizio round e ricarica +2 Mana Blu (💧)!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    setBoss(prev => Object.assign({}, prev, { blueMana: Math.min(12, (prev.blueMana || 0) + 2) }));
+                    turnLog.unshift("😈 INTRIGO! Il tempo accelera: il Boss accumula Mana Blu (💧) e si prepara a colpire!");
+                }
+            },
+            {
+                id: "hope_vanish", name: "Every Hope Shall Vanish",
+                scryfallName: "Every Hope Shall Vanish", fallbackBg: "./bg_innistrad.png",
+                flavor: "«Soffocate nell'oscurità. Non c'è salvezza per voi.»",
+                effectText: "La disperazione colpisce: applica +3 Veleno Arena a tutti gli eroi attivi e infligge -3 alle statistiche per questo round!",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    turnLog.unshift("😈 INTRIGO! Un veleno spettrale invade la stanza, corrodendo la determinazione degli eroi!");
+                }
+            },
+            {
+                id: "burns_first", name: "Which of You Burns First?",
+                scryfallName: "Which of You Burns First?", fallbackBg: "./bg_ravnica.png",
+                flavor: "«Un dilemma affascinante. Chi di voi si sacrificherà per primo?»",
+                effectText: "Il Boss lancia una palla di fuoco mirata: infligge 16 danni all'eroe attivo! Se ha Cautela, il danno scende a 8.",
+                play: (prevBoss, list, turnLog, saveParty, setBoss) => {
+                    const updated = list.map((h, i) => {
+                        if (i === 0) {
+                            const hasVig = h.keywords && h.keywords.includes("Cautela");
+                            const d = hasVig ? 8 : 16;
+                            return Object.assign({}, h, { currentHP: Math.max(1, h.currentHP - d) });
+                        }
+                        return h;
+                    });
+                    saveParty(updated);
+                    turnLog.unshift("😈 INTRIGO! Una pioggia di fiamme concentrate colpisce l'eroe attivo!");
+                }
+            }
+        ];
+
+        const getSchemeArtUrl = (scheme) => {
+            if (!scheme) return "./bg_nexus.png";
+            return "https://api.scryfall.com/cards/named?exact=" + encodeURIComponent(scheme.scryfallName) + "&format=image&version=art_crop";
+        };
+
+        const drawAndApplyArchenemyScheme = () => {
+            if (!combatState || !archenemyActive) return;
+            setIsDrawingScheme(true);
+            setArchenemyStats(prev => ({ schemesDrawn: prev.schemesDrawn + 1 }));
+
+            let deck = archenemySchemeDeck.slice();
+            if (deck.length === 0) {
+                // Rimescola il mazzo
+                deck = ARCH_SCHEMES_DB.slice().sort(() => Math.random() - 0.5);
+            }
+            const pulled = deck.pop();
+            setArchenemySchemeDeck(deck);
+            setActiveScheme(pulled);
+            setShowSchemeOverlay(true);
+
+            setTimeout(() => {
+                const list = party.length > 0 ? party.slice() : [character];
+                let turnLog = combatState.log ? combatState.log.slice() : [];
+                
+                pulled.play(combatState, list, turnLog, savePartyState, setCombatState);
+
+                setIsDrawingScheme(false);
+                if (typeof playTriadSfx === "function") playTriadSfx("place");
+            }, 600);
+        };
+
+        // ============================================================================
         // --- DUNGEON SEGRETI (MAPPE RANDOM, PERGAMENA, STANZE 4:3 & BOSS INEDITI) ---
         // ============================================================================
         const [pendingDungeonInvite, setPendingDungeonInvite] = useState(null); // dungeonId | null
@@ -16096,6 +16258,17 @@
         };
       
         const startMonsterEncounter = (monsterKey, customWinNode = null, extraCombatProps = null) => {
+    const mDef = RPG_MONSTERS_DB[monsterKey] || MTG_BESTIARY[monsterKey];
+
+    // Se è un boss e non stiamo già caricando lo scontro Archenemy con extraCombatProps, proponi la scelta!
+    if (mDef && mDef.isBoss && !extraCombatProps && !pendingArchenemyInvite) {
+        setPendingArchenemyInvite({
+            monsterKey: monsterKey,
+            customWinNode: customWinNode,
+            isBossRush: false
+        });
+        return;
+    }
             const mTemplate = MTG_BESTIARY[monsterKey] || MTG_BESTIARY["goblin_pack"];
             const activeParty = party.length > 0 ? party : [character];
 
@@ -17045,11 +17218,30 @@
             });
             setParty(partyWithMvp);
 
+            const baseExp = combatState.exp || 40;
+            const baseGold = combatState.gold || 25;
+            
             const winRewards = {
-                exp: combatState.exp,
-                gold: combatState.gold || 25,
+                exp: archenemyActive ? Math.round(baseExp * 1.75) : baseExp,
+                gold: archenemyActive ? Math.round(baseGold * 2.0) : baseGold,
                 loot: combatState.loot
             };
+
+            if (archenemyActive) {
+                plunderGold += 25; // Bonus flat Oro
+                // +1 Tesoro e +3 Scaglie extra in Archenemy
+                try {
+                    const rawP = JSON.parse(localStorage.getItem("rpg_party") || "[]");
+                    if (Array.isArray(rawP) && rawP.length > 0) {
+                        const withBonus = rawP.map((h, i) => i === 0 ? Object.assign({}, h, {
+                            treasures: (h.treasures || 0) + 1,
+                            arcaneShards: (h.arcaneShards || 0) + 3
+                        }) : h);
+                        savePartyState(withBonus);
+                    }
+                } catch (e) {}
+                rogueliteRecoveryBanner += `\n😈🏆 BOTTINO ARCHENEMY CONQUISTATO: +1 💎 Tesoro e +3 ✨ Scaglie Arcane Extra!`;
+            }
             
             const targetWinNode = combatState.winNode;
             const monsterName = combatState.name;
@@ -17621,7 +17813,7 @@
                 return;
             }
 
-            advanceToNextTurn(Object.assign({}, combatState, {
+            const nextCombatState = Object.assign({}, combatState, {
                 currentHP: newMonsterHP,
                 poisonCounters: newPoison,
                 enemyTokens: newEnemyTokens,
@@ -17630,7 +17822,17 @@
                 actedThisRound: newActedList,
                 doubleStrikePendingSecondRoll: null,
                 log: turnLog
-            }), updatedPartyList);
+            });
+
+            // Se l'eroe attivo ha finito il turno, l'azione passa al Boss e Archenemy è attivo, pesca un Intrigo!
+            if (archenemyActive && newMonsterHP > 0) {
+                const isNextBoss = newActedList.length >= updatedPartyList.filter(h => h.status === "alive").length;
+                if (isNextBoss) {
+                    setTimeout(() => drawAndApplyArchenemyScheme(), 400);
+                }
+            }
+
+            advanceToNextTurn(nextCombatState, updatedPartyList);
         };
       
         const executeRollCalculation = (choice, d20Value) => {
@@ -22168,6 +22370,80 @@
                     )}
 
                     {/* ===================================================================== */}
+                    {/* OVERLAY INTRIGO BOSS (MTG ARCHENEMY)                                 */}
+                    {/* ===================================================================== */}
+                    {showSchemeOverlay && activeScheme && ReactDOM.createPortal(
+                        <div
+                            onClick={() => !isDrawingScheme && setShowSchemeOverlay(false)}
+                            className="fixed inset-0 w-screen h-[100dvh] z-[10030] bg-black/92 backdrop-blur-md flex items-center justify-center p-3 animate-fade"
+                        >
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-full max-w-[420px] max-h-[94dvh] overflow-y-auto space-y-4"
+                            >
+                                <div className="text-center">
+                                    <span className="bg-red-600 text-black text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest border border-white animate-pulse">
+                                        😈 INTRIGO DEL BOSS ARCHENEMY!
+                                    </span>
+                                </div>
+
+                                <div className="relative rounded-3xl overflow-hidden border-4 border-red-600/90 bg-red-950/80 shadow-[0_0_65px_rgba(220,38,38,0.55)]">
+                                    {/* Titolo Archenemy */}
+                                    <div className="bg-gradient-to-r from-red-950 via-black to-red-950 px-4 py-2.5 border-b border-red-500 flex justify-between items-center">
+                                        <div className="min-w-0">
+                                            <span className="text-[9px] uppercase tracking-widest text-red-400">Carta Intrigo (Scheme)</span>
+                                            <h4 className="font-rpg-title text-base sm:text-lg font-black text-red-200 truncate">
+                                                {activeScheme.name}
+                                            </h4>
+                                        </div>
+                                        <button
+                                            disabled={isDrawingScheme}
+                                            onClick={() => setShowSchemeOverlay(false)}
+                                            className="bg-red-900 hover:bg-red-800 text-white font-black text-xs px-2.5 py-1 rounded"
+                                        >
+                                            Chiudi ✖
+                                        </button>
+                                    </div>
+
+                                    {/* Immagine Intrigo MTG */}
+                                    <div className="relative w-full aspect-[1.4] bg-black overflow-hidden">
+                                        <img
+                                            src={getSchemeArtUrl(activeScheme)}
+                                            alt={activeScheme.name}
+                                            onError={(e) => {
+                                                if (e.target.getAttribute("src") !== activeScheme.fallbackBg) {
+                                                    e.target.src = activeScheme.fallbackBg;
+                                                }
+                                            }}
+                                            className="w-full h-full object-cover object-center"
+                                        />
+                                        <div className="absolute inset-0 bg-gradient-to-t from-red-950 via-transparent to-black/35 pointer-events-none" />
+                                    </div>
+
+                                    {/* Regole & Flavor Text */}
+                                    <div className="p-4 bg-gradient-to-b from-red-950/95 to-black/95 space-y-3">
+                                        <p className="text-xs sm:text-sm text-red-100 font-bold border-l-2 border-red-500 pl-3 leading-snug">
+                                            {activeScheme.effectText}
+                                        </p>
+                                        <p className="text-[11px] italic text-red-300 pl-3">
+                                            {activeScheme.flavor}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    disabled={isDrawingScheme}
+                                    onClick={() => setShowSchemeOverlay(false)}
+                                    className="w-full bg-gradient-to-r from-red-800 to-red-700 hover:from-red-700 hover:to-red-600 text-white font-black py-3 rounded-xl text-xs uppercase border border-red-400 shadow-xl"
+                                >
+                                    ↩ Torna alla Battaglia
+                                </button>
+                            </div>
+                        </div>,
+                        document.body
+                    )}
+
+                    {/* ===================================================================== */}
                     {/* MODALE GRANDE CARTA PIANO & DADO PLANARE (MTG PLANECHASE)             */}
                     {/* ===================================================================== */}
                     {showPlanechaseModal && combatState && character && ReactDOM.createPortal(
@@ -22315,6 +22591,80 @@
                                                 </button>
                                             </div>
                                         </div>
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        document.body
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MODALE SELEZIONE DIFFICOLTÀ BOSS: STANDARD O ARCHENEMY (MTG ARCHENEMY) */}
+                    {/* ===================================================================== */}
+                    {pendingArchenemyInvite && !combatState && ReactDOM.createPortal(
+                        (() => {
+                            const invite = pendingArchenemyInvite;
+                            return (
+                                <div
+                                    onClick={() => setPendingArchenemyInvite(null)}
+                                    className="fixed inset-0 w-screen h-[100dvh] z-[10027] bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 animate-fade"
+                                >
+                                    <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="relative w-full max-w-[400px] max-h-[92dvh] aspect-[2/3] flex flex-col drop-shadow-[0_0_45px_rgba(239,68,68,0.45)]"
+                                        style={{
+                                            backgroundImage: "url('./pergamena_archenemy.png')",
+                                            backgroundSize: "100% 100%",
+                                            backgroundRepeat: "no-repeat"
+                                        }}
+                                    >
+                                        {/* ZONA IN ALTO: SFIDA STANDARD (Clic su metà superiore) */}
+                                        <button
+                                            onClick={() => {
+                                                setPendingArchenemyInvite(null);
+                                                setArchenemyActive(false);
+                                                // Avvia scontro normale con i parametri salvati
+                                                if (invite.isBossRush) {
+                                                    launchBossRushFight(invite.rushIdx, false);
+                                                } else {
+                                                    startMonsterEncounter(invite.monsterKey, invite.customWinNode);
+                                                }
+                                            }}
+                                            className="absolute top-[3%] left-[4%] right-[4%] h-[44%] rounded-t-3xl border-2 border-transparent hover:border-amber-400/50 transition-all flex flex-col items-center justify-end pb-4 bg-gradient-to-t from-transparent via-transparent to-black/20"
+                                        >
+                                            <div className="bg-black/80 px-4 py-1.5 rounded-xl border border-amber-500/50 shadow-lg text-center transform scale-90 sm:scale-100">
+                                                <span className="font-rpg-title text-sm font-black text-amber-200">🛡️ SFIDA STANDARD</span>
+                                                <p className="text-[9px] text-gray-300 font-bold">Affronta il Boss senza modificatori (Ricompense normali)</p>
+                                            </div>
+                                        </button>
+
+                                        {/* ZONA IN BASSO: DIFFICILE ARCHENEMY (Clic su metà inferiore) */}
+                                        <button
+                                            onClick={() => {
+                                                setPendingArchenemyInvite(null);
+                                                setArchenemyActive(true);
+                                                // Avvia scontro potenziato Archenemy
+                                                if (invite.isBossRush) {
+                                                    launchBossRushFight(invite.rushIdx, true);
+                                                } else {
+                                                    const mDef = RPG_MONSTERS_DB[invite.monsterKey] || MTG_BESTIARY[invite.monsterKey];
+                                                    const bonusHP = mDef ? Math.round(mDef.maxHP * 1.25) : 100;
+                                                    startMonsterEncounter(invite.monsterKey, invite.customWinNode, {
+                                                        maxHP: bonusHP,
+                                                        currentHP: bonusHP,
+                                                        badge: "😈 Archenemy • Intrighi",
+                                                        log: ["😈 ARCHENEMY ATTIVO! Il Boss guadagna +25% PV e pescherà Carte Intrigo!"]
+                                                    });
+                                                }
+                                            }}
+                                            className="absolute bottom-[3%] left-[4%] right-[4%] h-[44%] rounded-b-3xl border-2 border-transparent hover:border-red-600/60 transition-all flex flex-col items-center justify-end pb-4 bg-gradient-to-t from-red-950/20 to-transparent"
+                                        >
+                                            <div className="bg-red-950/90 px-4 py-1.5 rounded-xl border border-red-500 shadow-xl text-center transform scale-90 sm:scale-100 animate-pulse">
+                                                <span className="font-rpg-title text-sm font-black text-red-300">😈 DIFFICOLTÀ ARCHENEMY</span>
+                                                <p className="text-[9px] text-red-200 font-bold">Il Boss ottiene +25% PV e lancia Intrighi ogni turno!</p>
+                                                <p className="text-[9px] text-amber-400 font-black mt-0.5">🏆 BOTTINO POTENZIATO: x2 Oro 🪙, +1.75x EXP & ✨ extra!</p>
+                                            </div>
+                                        </button>
                                     </div>
                                 </div>
                             );
