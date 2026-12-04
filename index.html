@@ -7097,15 +7097,45 @@
             const classMag = (char.classId === 'mago' || char.secondaryClassId === 'mago') ? 2 : ((char.classId === 'sciamano' || char.classId === 'standard') ? 1 : 0);
 
             const totalCon = char.baseStats.con + ((totalLevels - 1) * 2) + eqCon + (char.isLegendary ? 6 : 0) + (char.sparkIgnited ? 10 : 0);
-            const maxHP = totalCon + (totalLevels * 4);
+            let finalStr = Math.max(1, char.baseStats.str + bonus + eqStr + raceBonusStr + classStr + traumaStr);
+            let finalAgi = Math.max(1, char.baseStats.agi + bonus + eqAgi + raceBonusAgi + classAgi + traumaAgi);
+            let finalMag = Math.max(1, char.baseStats.mag + bonus + eqMag + classMag + traumaMag);
+            let finalCon = Math.max(5, totalCon + traumaCon);
+
+            // --- BONUS LEGAMI CAVALCATURA, STATI D'ANIMO, IRA (+45%) & LUTTO (-15%) ---
+            const moodInf = (typeof getHeroMoodInfo === "function") ? getHeroMoodInfo(char) : null;
+            if (moodInf && moodInf.conMod) {
+                finalCon = Math.max(5, finalCon + moodInf.conMod);
+            }
+            if (char.mount && typeof getMountBondInfo === "function") {
+                const mBond = getMountBondInfo(char);
+                finalStr += Math.floor(mBond.level / 2);
+                finalAgi += Math.floor(mBond.level / 2);
+            }
+            if (combatState && wrathBattleState && wrathBattleState.heroId === char.id) {
+                if (wrathBattleState.isCaster) {
+                    finalMag = Math.round(finalMag * 1.45);
+                    finalCon = Math.round(finalCon * 1.45);
+                } else {
+                    finalStr = Math.round(finalStr * 1.45);
+                    finalCon = Math.round(finalCon * 1.45);
+                }
+            } else if ((char.griefNodesLeft || 0) > 0) {
+                finalStr = Math.max(4, Math.round(finalStr * 0.85));
+                finalAgi = Math.max(4, Math.round(finalAgi * 0.85));
+                finalMag = Math.max(4, Math.round(finalMag * 0.85));
+                finalCon = Math.max(6, Math.round(finalCon * 0.85));
+            }
+
+            const finalMaxHP = Math.max(10, finalCon + (totalLevels * 4) + traumaCon);
             activeKeywords = enrichKeywordsFromEquipment(char, activeKeywords);
 
             return {
-                str: Math.max(1, char.baseStats.str + bonus + eqStr + raceBonusStr + classStr + traumaStr),
-                agi: Math.max(1, char.baseStats.agi + bonus + eqAgi + raceBonusAgi + classAgi + traumaAgi),
-                mag: Math.max(1, char.baseStats.mag + bonus + eqMag + classMag + traumaMag),
-                con: Math.max(5, totalCon + traumaCon),
-                maxHP: Math.max(10, maxHP + (traumaCon * 2)),
+                str: finalStr,
+                agi: finalAgi,
+                mag: finalMag,
+                con: finalCon,
+                maxHP: finalMaxHP,
                 keywords: activeKeywords,
                 traumaCount: traumaCount,
                 activeSets: setInfo.activeSets,
@@ -9085,7 +9115,7 @@
                 flavor: "«Pazienza... la vostra fine era già scritta secoli fa.»",
                 effectText: "La linea temporale si piega: il Boss ottiene un attacco immediato a inizio round e ricarica +2 Mana Blu (💧)!",
                 play: (prevBoss, list, turnLog, saveParty, setBoss) => {
-                    setBoss(prev => Object.assign({}, prev, { blueMana: Math.min(12, (prev.blueMana || 0) + 2) }));
+                    setBoss(prev => Object.assign({}, prev, { enemyBlueMana: Math.min(12, (prev.enemyBlueMana || 0) + 2) }));
                     turnLog.unshift("😈 INTRIGO! Il tempo accelera: il Boss accumula Mana Blu (💧) e si prepara a colpire!");
                 }
             },
@@ -9106,7 +9136,7 @@
                 play: (prevBoss, list, turnLog, saveParty, setBoss) => {
                     const updated = list.map((h, i) => {
                         if (i === 0) {
-                            const hasVig = h.keywords && h.keywords.includes("Cautela");
+                            const hasVig = getFinalStats(h).keywords.includes("Cautela");
                             const d = hasVig ? 8 : 16;
                             return Object.assign({}, h, { currentHP: Math.max(1, h.currentHP - d) });
                         }
@@ -9698,7 +9728,7 @@
             } else if (planeObj.id === "tolaria_west") {
                 grantPartyManaAndHeal(3, 0, 0);
                 setCombatState(prev => prev ? Object.assign({}, prev, {
-                    blueMana: 0,
+                    enemyBlueMana: 0,
                     log: ["🌀⏳ CAOS DI TOLARIA! Mana Blu (💧) nemico azzerato e +3 Mana alla Compagnia!"].concat(prev.log || [])
                 }) : prev);
                 msg = "🌀⏳ CAOS DI TOLARIA! Tutto il Mana Blu (💧) del nemico è azzerato e +3 Mana agli eroi!";
@@ -9782,6 +9812,238 @@
                     if (typeof playTriadSfx === "function") playTriadSfx("flip_bad");
                 }
             }, 720);
+        };
+
+        // ============================================================================
+        // --- LEGAMI, IRA ALLA MORTE, LUTTO, STATI D'ANIMO & MEMORIA MOSTRI          ---
+        // ============================================================================
+        const [wrathBattleState, setWrathBattleState] = useState(null); // { heroId, deceasedName, color, isCaster, canUseUltimate }
+        const [showWrathCutIn, setShowWrathCutIn] = useState(null); // { heroName, deceasedName, color, imgUrl, isCaster }
+        const [showBondsMoodModal, setShowBondsMoodModal] = useState(false);
+        const prevCombatAliveIdsRef = useRef([]);
+
+        // Pulizia automatica stato Ira a fine battaglia
+        useEffect(() => {
+            if (!combatState) {
+                setWrathBattleState(null);
+                setShowWrathCutIn(null);
+                prevCombatAliveIdsRef.current = [];
+            }
+        }, [Boolean(combatState)]);
+
+        const getBondTierInfo = (pts) => {
+            const p = pts || 0;
+            if (p >= 70) return { level: 5, title: "Legame Indissolubile", rollBonus: 3, dmgRed: 3, nextAt: null };
+            if (p >= 45) return { level: 4, title: "Fratelli Giurati", rollBonus: 2, dmgRed: 2, nextAt: 70 };
+            if (p >= 25) return { level: 3, title: "Amici Fidati (Sblocca Ira!)", rollBonus: 1, dmgRed: 1, nextAt: 45 };
+            if (p >= 10) return { level: 2, title: "Compagni d'Arme", rollBonus: 1, dmgRed: 0, nextAt: 25 };
+            return { level: 1, title: "Conoscenti", rollBonus: 0, dmgRed: 0, nextAt: 10 };
+        };
+
+        const getPairBondPoints = (heroA, heroB) => {
+            if (!heroA || !heroB || heroA.id === heroB.id) return 0;
+            return (heroA.companionBonds && heroA.companionBonds[heroB.id]) ? heroA.companionBonds[heroB.id] : 0;
+        };
+
+        const addCompanionBondToParty = (partyList, idA, idB, amount) => {
+            if (!Array.isArray(partyList) || !idA || !idB || idA === idB) return partyList;
+            return partyList.map(h => {
+                if (h.id !== idA && h.id !== idB) return h;
+                const otherId = h.id === idA ? idB : idA;
+                const bMap = Object.assign({}, h.companionBonds || {});
+                bMap[otherId] = (bMap[otherId] || 0) + amount;
+                return Object.assign({}, h, { companionBonds: bMap });
+            });
+        };
+
+        const getMountBondInfo = (heroObj) => {
+            const xp = (heroObj && heroObj.mountBondXp) ? heroObj.mountBondXp : 0;
+            if (xp >= 60) return { level: 5, title: "Simbiosi Perfetta", dmgBonus: 22, dmgRed: 3, nextAt: null };
+            if (xp >= 38) return { level: 4, title: "Destriero Leggendario", dmgBonus: 16, dmgRed: 2, nextAt: 60 };
+            if (xp >= 20) return { level: 3, title: "Compagno Fedele", dmgBonus: 11, dmgRed: 2, nextAt: 38 };
+            if (xp >= 8)  return { level: 2, title: "Intesa in Sella", dmgBonus: 6, dmgRed: 1, nextAt: 20 };
+            return { level: 1, title: "Appena Addestrata", dmgBonus: 2, dmgRed: 0, nextAt: 8 };
+        };
+
+        // STATI D'ANIMO DINAMICI (cambiano solo dopo episodi ripetuti, mai per un singolo evento)
+        const getHeroMoodInfo = (heroObj) => {
+            if (!heroObj) return { id: "serene", icon: "🙂", label: "Sereno", rollMod: 0, dmgMod: 0, conMod: 0, dmgRedMod: 0, crit19: false, tip: "Equilibrato." };
+            const ms = heroObj.moodStats || {};
+            const hungry = ms.hungryNodes || 0;
+            const lowHp = ms.lowHpStreak || 0;
+            const lastTurn = ms.lastInTurnStreak || 0;
+            const bored = ms.boredNodes || 0;
+            const happy = ms.happyPoints || 0;
+
+            if (hungry >= 5) {
+                return { id: "hungry", icon: "🤤", label: "Affamato", rollMod: -1, dmgMod: -2, conMod: -3, dmgRedMod: 0, crit19: false, tip: "Non mangia da molti nodi: dagli del Cibo (🍖)!" };
+            }
+            if (lowHp >= 3) {
+                return { id: "demotivated", icon: "😞", label: "Demotivato", rollMod: -2, dmgMod: -2, conMod: 0, dmgRedMod: -2, crit19: false, tip: "Finisce spesso quasi a 0 PV: termina 2 battaglie sopra il 70% PV per rincuorarlo." };
+            }
+            if (lastTurn >= 4) {
+                return { id: "angry", icon: "😠", label: "Arrabbiato", rollMod: -2, dmgMod: 4, conMod: 0, dmgRedMod: -1, crit19: false, tip: "Agisce quasi sempre per ultimo: fallo colpire per primo nel round!" };
+            }
+            if (bored >= 6) {
+                return { id: "bored", icon: "🥱", label: "Scontento", rollMod: -1, dmgMod: 0, conMod: 0, dmgRedMod: 0, crit19: false, tip: "Annoiato dalla routine: portalo alla Locanda, a Pesca o in Cucina!" };
+            }
+            if (happy >= 4 && hungry <= 2 && lowHp === 0) {
+                return { id: "radiant", icon: "😄", label: "Radioso", rollMod: 2, dmgMod: 3, conMod: 2, dmgRedMod: 1, crit19: true, tip: "Morale alle stelle: +2 D20, Critico 19–20 e bonus danni!" };
+            }
+            return { id: "serene", icon: "🙂", label: "Sereno", rollMod: 0, dmgMod: 0, conMod: 0, dmgRedMod: 0, crit19: false, tip: "Umore stabile. Ben nutrito e svagato diventa Radioso (😄)!" };
+        };
+
+        // ATTIVA ESPLOSIONE DELL'IRA QUANDO UN COMPAGNO MUORE DAVVERO (status === "dead")
+        const triggerCompanionDeathWrath = (deadHero, currentPartyList) => {
+            if (!deadHero || !Array.isArray(currentPartyList)) return;
+            const livingAllies = currentPartyList.filter(h => h && h.id !== deadHero.id && h.status === "alive" && (h.currentHP || 0) > 0);
+            if (livingAllies.length === 0) return;
+
+            let bestPartner = null;
+            let bestPoints = -1;
+            livingAllies.forEach(ally => {
+                const pts = getPairBondPoints(ally, deadHero);
+                if (pts > bestPoints) {
+                    bestPoints = pts;
+                    bestPartner = ally;
+                }
+            });
+
+            const bondInfo = getBondTierInfo(bestPoints);
+            // Richiede un legame profondo (Lv. 3+ / almeno 25 punti legame)
+            if (!bestPartner || bondInfo.level < 3) return;
+
+            const casterClasses = ["mago", "necromante", "chierico", "sciamano", "artefice"];
+            const bs = bestPartner.baseStats || { str: 10, agi: 10, mag: 10 };
+            const isCaster = casterClasses.indexOf(bestPartner.classId) !== -1 || ((bs.mag || 10) > (bs.str || 10) && (bs.mag || 10) > (bs.agi || 10));
+            const mainCol = (bestPartner.manaIdentity && bestPartner.manaIdentity[0]) ? bestPartner.manaIdentity[0] : "R";
+            const validCol = ["R", "G", "B", "U", "W"].indexOf(mainCol) !== -1 ? mainCol : "R";
+
+            setWrathBattleState({
+                heroId: bestPartner.id,
+                deceasedName: deadHero.name,
+                color: validCol,
+                isCaster: isCaster,
+                canUseUltimate: true
+            });
+
+            setShowWrathCutIn({
+                heroName: bestPartner.name,
+                deceasedName: deadHero.name,
+                color: validCol,
+                imgUrl: "./ira_" + validCol + ".png",
+                isCaster: isCaster
+            });
+
+            // Imposta subito il lutto post-battaglia (4 nodi) sul compagno rimasto in vita
+            const nextP = currentPartyList.map(h => h.id === bestPartner.id
+                ? Object.assign({}, h, { griefNodesLeft: 4, grievingForName: deadHero.name })
+                : h
+            );
+            savePartyState(nextP);
+
+            if (typeof playTriadSfx === "function") playTriadSfx("win");
+            if (typeof triggerEpicImpact === "function") triggerEpicImpact("crit_red");
+            setTimeout(() => setShowWrathCutIn(null), 4200);
+        };
+
+        // SORVEGLIANTE AUTOMATICO MORTE COMPAGNO IN BATTAGLIA
+        useEffect(() => {
+            if (!combatState || !Array.isArray(party) || party.length < 2) return;
+            const currentlyAlive = party.filter(h => h && h.status !== "dead").map(h => h.id);
+            const prevAlive = prevCombatAliveIdsRef.current;
+
+            if (prevAlive.length > 0) {
+                const justDiedId = prevAlive.find(id => currentlyAlive.indexOf(id) === -1);
+                if (justDiedId) {
+                    const deadHeroObj = party.find(h => h.id === justDiedId);
+                    if (deadHeroObj && !wrathBattleState) {
+                        triggerCompanionDeathWrath(deadHeroObj, party);
+                    }
+                }
+            }
+            prevCombatAliveIdsRef.current = currentlyAlive;
+        }, [Boolean(combatState), party.map(h => h.id + ":" + h.status).join(",")]);
+
+        // TASTO ULTIMATE: SCATENA L'IRA (50% PV ATTUALI NEMICO, CONSUMA TUTTO IL MANA, MANTIENE BUFF STATISTICHE)
+        const executeWrathUltimate = () => {
+            if (!combatState || !character || !wrathBattleState || !wrathBattleState.canUseUltimate) return;
+            if (character.id !== wrathBattleState.heroId) return;
+
+            const halfHP = Math.max(12, Math.floor(combatState.currentHP * 0.5));
+            const newMonsterHP = Math.max(0, combatState.currentHP - halfHP);
+            let dmgMap = Object.assign({}, combatState.damageDealtByHero || {});
+            dmgMap[character.id] = (dmgMap[character.id] || 0) + halfHP;
+
+            // Consuma tutto il Mana dell'eroe in preda all'Ira
+            const emptyPool = {};
+            Object.keys(character.manaPool || {}).forEach(k => { emptyPool[k] = 0; });
+            const enragedHeroUpdated = Object.assign({}, character, { manaPool: emptyPool });
+
+            const strikeMsg = `🔥💥 IRA FURIBONDA DI ${character.name.toUpperCase()}! Consumando tutto il suo Mana per vendicare **${wrathBattleState.deceasedName}**, devasta **${combatState.name}** per **${halfHP} DANNI (50% PV)**! (Il Buff dell'Ira resta attivo!)`;
+            const nextLog = [strikeMsg].concat(combatState.log || []).slice(0, 8);
+
+            setWrathBattleState(Object.assign({}, wrathBattleState, { canUseUltimate: false }));
+            if (typeof triggerEpicImpact === "function") triggerEpicImpact("crit_red");
+
+            if (newMonsterHP <= 0) {
+                finishCombatVictory(enragedHeroUpdated, dmgMap, strikeMsg);
+                return;
+            }
+
+            const updatedPartyList = (party.length > 0 ? party : [enragedHeroUpdated]).map(p => p.id === enragedHeroUpdated.id ? enragedHeroUpdated : p);
+            savePartyState(updatedPartyList);
+            const newActedList = [...(combatState.actedThisRound || []), enragedHeroUpdated.id];
+
+            advanceToNextTurn(Object.assign({}, combatState, {
+                currentHP: newMonsterHP,
+                damageDealtByHero: dmgMap,
+                actedThisRound: newActedList,
+                doubleStrikePendingSecondRoll: null,
+                log: nextLog
+            }), updatedPartyList);
+        };
+
+        // MEMORIA DEI MOSTRI (7 FRASI DIVERSE SE RIAFFRONTI LO STESSO TIPO DI NEMICO)
+        const getMonsterMemoryTaunt = (monsterKey, monsterName) => {
+            try {
+                const raw = localStorage.getItem("rpg_chronicle");
+                if (!raw) return null;
+                const ch = JSON.parse(raw);
+                const prevKills = (ch.kills || []).filter(k => k.monsterKey === monsterKey).length;
+                if (prevKills <= 0) return null;
+                const cleanM = String(monsterName || "Il mostro").split("(")[0].trim();
+                const taunts = [
+                    `👁️ "${cleanM}" ti riconosce: «ANCORA TU!!!! Stavolta non uscirai vivo da qui!»`,
+                    `👁️ "${cleanM}" ringhia fissandoti: «Questa volta non l'avrai vinta come l'ultima!»`,
+                    `👁️ "${cleanM}" ti sbarra il passo: «Già ${prevKills} volte hai massacrato i miei simili... oggi finisce la tua fortuna!»`,
+                    `👁️ "${cleanM}" riconosce le vostre armi: «Siete voi i tagliagole di cui tutti parlano! Pagherete con il sangue!»`,
+                    `👁️ "${cleanM}" digrigna i denti: «Ho studiato le vostre mosse dall'ultimo scontro... non mi coglierete impreparato!»`,
+                    `👁️ "${cleanM}" ride cupamente: «Ancora quella faccia?! Pensavate che questo sentiero fosse vostro?!»`,
+                    `👁️ "${cleanM}" carica con furia: «Per i miei fratelli caduti sotto i vostri colpi... MUORI!»`
+                ];
+                return taunts[(prevKills + Math.floor(Math.random() * taunts.length)) % taunts.length];
+            } catch (e) {
+                return null;
+            }
+        };
+
+        // PSYCHO MANTIS 2.0: LEGGE LUTTO, STATI D'ANIMO E POCHI PV DEL PARTY
+        const getPsychoMantisEmotionalTaunt = (partyList) => {
+            if (!Array.isArray(partyList) || partyList.length === 0) return null;
+            const grieving = partyList.find(h => h && (h.griefNodesLeft || 0) > 0);
+            if (grieving) {
+                return `🧠🔮 VOCE TELEPATICA DEL BOSS: «Sento il vuoto nella tua mente, **${grieving.name}**... piangi ancora la morte di **${grieving.grievingForName || "il tuo compagno"}**? Presto ti manderò a raggiungerlo!»`;
+            }
+            const demotivated = partyList.find(h => h && h.moodStats && (h.moodStats.lowHpStreak || 0) >= 2);
+            if (demotivated) {
+                return `🧠🔮 VOCE TELEPATICA DEL BOSS: «Guarda **${demotivated.name}**... finisce sempre ogni scontro a un soffio dalla morte, ridotto a uno straccio! Così insignificante che non merita nemmeno il mio colpo di grazia!»`;
+            }
+            const hungry = partyList.find(h => h && h.moodStats && (h.moodStats.hungryNodes || 0) >= 4);
+            if (hungry) {
+                return `🧠🔮 VOCE TELEPATICA DEL BOSS: «Avete così tanta fretta di morire da non fermarvi nemmeno a sfamare **${hungry.name}**? Che patetica banda di sbandati!»`;
+            }
+            return null;
         };
 
         // ============================================================================
@@ -16402,8 +16664,13 @@
                 round: 1,
                 log: [`👹 ${mTemplate.name} (${scaledHP} PV • CD ${scaledDC} • Danno ${scaledDmg}${flyingMonster ? " • 🦅 Volante" : " • 🐾 Terrestre"}) tira Iniziativa: ${mInitTotal}!${rogueliteScarNote}`]
             };
-            if (extraCombatProps) {
+             if (extraCombatProps) {
              Object.assign(baseCombat, extraCombatProps);
+             if (extraCombatProps.archenemyBoost) {
+                 baseCombat.maxHP = Math.round(baseCombat.maxHP * 1.25);
+                 baseCombat.currentHP = baseCombat.maxHP;
+                 baseCombat.log.unshift("😈 ARCHENEMY ATTIVO! Il Boss guadagna +25% PV (" + baseCombat.maxHP + " PV) e pescherà Carte Intrigo a ogni round!");
+             }
              if (extraCombatProps.dungeonWeakenPct && extraCombatProps.dungeonWeakenPct > 0) {
                  const mult = Math.max(0.55, 1 - (extraCombatProps.dungeonWeakenPct / 100));
                  baseCombat.maxHP = Math.max(30, Math.round(baseCombat.maxHP * mult));
@@ -22623,11 +22890,12 @@
                                             onClick={() => {
                                                 setPendingArchenemyInvite(null);
                                                 setArchenemyActive(false);
-                                                // Avvia scontro normale con i parametri salvati
                                                 if (invite.isBossRush) {
                                                     launchBossRushFight(invite.rushIdx, false);
                                                 } else {
-                                                    startMonsterEncounter(invite.monsterKey, invite.customWinNode);
+                                                    startMonsterEncounter(invite.monsterKey, invite.customWinNode, {
+                                                        archenemyPromptHandled: true
+                                                    });
                                                 }
                                             }}
                                             className="absolute top-[3%] left-[4%] right-[4%] h-[44%] rounded-t-3xl border-2 border-transparent hover:border-amber-400/50 transition-all flex flex-col items-center justify-end pb-4 bg-gradient-to-t from-transparent via-transparent to-black/20"
@@ -22643,17 +22911,13 @@
                                             onClick={() => {
                                                 setPendingArchenemyInvite(null);
                                                 setArchenemyActive(true);
-                                                // Avvia scontro potenziato Archenemy
                                                 if (invite.isBossRush) {
                                                     launchBossRushFight(invite.rushIdx, true);
                                                 } else {
-                                                    const mDef = RPG_MONSTERS_DB[invite.monsterKey] || MTG_BESTIARY[invite.monsterKey];
-                                                    const bonusHP = mDef ? Math.round(mDef.maxHP * 1.25) : 100;
                                                     startMonsterEncounter(invite.monsterKey, invite.customWinNode, {
-                                                        maxHP: bonusHP,
-                                                        currentHP: bonusHP,
-                                                        badge: "😈 Archenemy • Intrighi",
-                                                        log: ["😈 ARCHENEMY ATTIVO! Il Boss guadagna +25% PV e pescherà Carte Intrigo!"]
+                                                        archenemyPromptHandled: true,
+                                                        archenemyBoost: true,
+                                                        badge: "😈 Archenemy • Intrighi"
                                                     });
                                                 }
                                             }}
