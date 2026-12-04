@@ -7434,7 +7434,11 @@
                 currentHP: newHP,
                 status: "alive",
                 deathSuccesses: 0,
-                deathFailures: 0
+                deathFailures: 0,
+                moodStats: Object.assign({}, character.moodStats || {}, {
+                    hungryNodes: 0,
+                    happyPoints: ((character.moodStats && character.moodStats.happyPoints) || 0) + 1
+                })
             };
             saveCharState(updated);
             setEventBanner(`🍖 ${character.name} sacrifica una Pedina Cibo e recupera +6 Punti Vita!`);
@@ -10047,6 +10051,322 @@
         };
 
         // ============================================================================
+        // --- INTELLIGENZA PROCEDURALE EROI & LEGAME CON LA GUIDA (ZERO API)       ---
+        // ============================================================================
+        const [guideConfig, setGuideConfig] = useState(() => {
+            try {
+                const raw = JSON.parse(localStorage.getItem("rpg_guide_profiles") || "null");
+                if (raw && typeof raw === "object") return raw;
+            } catch (e) {}
+            return { mode: "single", globalName: "", perHero: {}, askedOnce: false };
+        });
+        const [showGuideSetupModal, setShowGuideSetupModal] = useState(false);
+        const [activeGuideDialogue, setActiveGuideDialogue] = useState(null);
+
+        const saveGuideConfig = (nextCfg) => {
+            setGuideConfig(nextCfg);
+            try { localStorage.setItem("rpg_guide_profiles", JSON.stringify(nextCfg)); } catch (e) {}
+        };
+
+        const getHeroGuideName = (heroObj) => {
+            if (!heroObj) return guideConfig.globalName || "";
+            if (guideConfig.mode === "multi" && guideConfig.perHero && guideConfig.perHero[heroObj.id]) {
+                return guideConfig.perHero[heroObj.id];
+            }
+            return guideConfig.globalName || "";
+        };
+
+        // Chiede automaticamente il nome della Guida la prima volta che entri nella Storia
+        useEffect(() => {
+            if (!character || combatState || rpgView !== "story") return;
+            const knownName = getHeroGuideName(character);
+            if (!knownName && !guideConfig.askedOnce) {
+                const timer = setTimeout(() => {
+                    saveGuideConfig(Object.assign({}, guideConfig, { askedOnce: true }));
+                    setShowGuideSetupModal(true);
+                }, 1500);
+                return () => clearTimeout(timer);
+            }
+        }, [character ? character.id : null, rpgView]);
+
+        const getHeroContextualWhisper = (heroObj) => {
+            if (!heroObj) return "";
+            const gName = getHeroGuideName(heroObj);
+            if (!gName) return "«Sento una presenza nella mia mente... toccami e dimmi il tuo nome, Guida!»";
+
+            const mood = (typeof getHeroMoodInfo === "function") ? getHeroMoodInfo(heroObj) : { id: "serene" };
+            const maxH = getFinalStats(heroObj).maxHP;
+            const hpPct = (heroObj.currentHP || 0) / Math.max(1, maxH);
+            const trust = heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50;
+            const mem = heroObj.dialogueMemory || [];
+
+            if ((heroObj.griefNodesLeft || 0) > 0) {
+                return `«${gName}... dimmi che non è stato inutile. Il silenzio di ${heroObj.grievingForName || "chi abbiamo perso"} mi pesa più dell'armatura.»`;
+            }
+            if (hpPct <= 0.30 && (heroObj.currentHP || 0) > 0) {
+                return `«${gName}, sto barcollando... ho bisogno di riposo o di una cura prima del prossimo assalto!»`;
+            }
+            if (mood.id === "angry") {
+                return `«Maledizione, ${gName}! Mi fai sempre agire per ultimo... lasciami scatenare per primo stavolta!»`;
+            }
+            if (mood.id === "hungry") {
+                return `«${gName}, non tocco cibo da troppo tempo. Anche un eroe ha bisogno di forze per obbedirti!»`;
+            }
+            if (mood.id === "demotivated") {
+                return `«${gName}... finisco ogni scontro sull'orlo dell'abisso. Sei sicuro che la tua strategia funzioni?»`;
+            }
+            if (mood.id === "bored") {
+                return `«Sempre marciare e combattere, ${gName}... fermiamoci alla Locanda o a pescare prima che impazzisca!»`;
+            }
+            if (mem.indexOf("broken_promise") !== -1 && trust < 40) {
+                return `«Ti ascolto ancora, ${gName}, ma non ho dimenticato la tua ultima promessa non mantenuta.»`;
+            }
+            if (mood.id === "radiant" && trust >= 65) {
+                return `«La nostra sintonia è perfetta, ${gName}! Ovunque mi guiderai, non fallirò.»`;
+            }
+            return `«Attendo un tuo cenno, ${gName}. Qual è la nostra prossima mossa?»`;
+        };
+
+        const GUIDE_DIALOGUE_TREES = {
+            bivacco_fire: {
+                id: "bivacco_fire",
+                contextLabel: "🔥 Veglia al Bivacco",
+                buildSteps: (hero, gName, mem) => {
+                    const trust = hero.guideTrust !== undefined ? hero.guideTrust : 50;
+                    const wasRuthless = mem.indexOf("path_ruthless") !== -1;
+                    const brokePromise = mem.indexOf("broken_promise") !== -1;
+
+                    return {
+                        0: {
+                            speakerLine: brokePromise
+                                ? `«${gName}... siamo di nuovo davanti al fuoco. L'ultima volta mi avevi fatto una promessa che poi hai ignorato. Perché dovrei fidarmi ancora della tua voce?»`
+                                : (trust >= 65
+                                    ? `«${gName}, mentre il fuoco scoppietta mi chiedevo una cosa: tu vedi questo mondo dall'alto come un dio. Cosa rappresento davvero per te: uno strumento per vincere o un compagno di viaggio?»`
+                                    : `«Senti, ${gName}... sento la tua volontà spingermi da quando è iniziato questo viaggio. Dimmi la verità: dove mi stai portando?»`),
+                            options: [
+                                { label: "«Sei il mio campione: insieme scriveremo una leggenda.»", nextStep: "1_valor", trustDelta: 8, tag: "path_valor" },
+                                { label: "«Siamo alleati: io ti guido, tu sopravvivi e diventi più forte.»", nextStep: "1_pragmatic", trustDelta: 4, tag: "path_pragmatic" },
+                                { label: "«Non fare domande: esegui i miei ordini e basta.»", nextStep: "1_ruthless", trustDelta: -10, tag: "path_ruthless" }
+                            ]
+                        },
+                        "1_valor": {
+                            speakerLine: wasRuthless
+                                ? `«Parole nobili, ${gName}... ma in passato mi hai spinto a essere spietato. Manterrai davvero questo onore quando conterà?»`
+                                : `«Mi piace sentirtelo dire, ${gName}. Quando arriverà lo scontro più duro, cosa devo mettere al primo posto?»`,
+                            options: [
+                                {
+                                    label: "«Proteggi i tuoi compagni a ogni costo, anche prima della vittoria.»",
+                                    nextStep: "2_end", trustDelta: 8, tag: "vow_protector",
+                                    outcome: { reply: `«Lo giuro sulla mia Scintilla, ${gName}. Nessuno cadrà finché avrò fiato!»`, happyDelta: 3, goldDelta: 0, manaGain: 2, bonusText: "😄 Morale +3 • +2 Mana di tutti i colori!" }
+                                },
+                                {
+                                    label: "«Colpisci senza esitare: solo i più forti sopravvivono nel Multiverso.»",
+                                    nextStep: "2_end", trustDelta: 2, tag: "vow_power",
+                                    outcome: { reply: `«Capisco, ${gName}. Affilerò sia la lama che l'istinto: nessuna pietà!»`, happyDelta: 1, goldDelta: 35, manaGain: 1, bonusText: "⚔️ Determinazione feroce • +35 🪙 • +1 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_pragmatic": {
+                            speakerLine: `«Onesto e diretto, come piace a me, ${gName}. Su cosa vuoi che concentri le mie energie nei prossimi giorni?»`,
+                            options: [
+                                {
+                                    label: "«Accumula oro, tesori e risorse: ci servirà il miglior equipaggiamento.»",
+                                    nextStep: "2_end", trustDelta: 5, tag: "vow_greed",
+                                    outcome: { reply: `«Affare fatto, ${gName}. Terrò gli occhi aperti su ogni forziere nascosto!»`, happyDelta: 2, goldDelta: 75, manaGain: 0, bonusText: "🪙 Fiuto per il Bottino: +75 Monete d'Oro subito!" }
+                                },
+                                {
+                                    label: "«Cura la tua salute e il tuo spirito: voglio te al massimo della forma.»",
+                                    nextStep: "2_end", trustDelta: 7, tag: "vow_balance",
+                                    outcome: { reply: `«Apprezzo che tu ti preoccupi della mia pelle, ${gName}. Mi sento già rigenerato!»`, happyDelta: 3, goldDelta: 0, manaGain: 2, fullHeal: true, bonusText: "💚 Riposo Perfetto: 100% PV, Fame e Noia azzerate, +2 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_ruthless": {
+                            speakerLine: `«Tch... parli esattamente come un tiranno di Phyrexia, ${gName}. Non sono un burattino senza volontà. Cosa pretendi da me adesso?»`,
+                            options: [
+                                {
+                                    label: "«Hai ragione, ho esagerato. Riposati, domani avremo bisogno l'uno dell'altro.»",
+                                    nextStep: "2_end", trustDelta: 9, tag: "apologized_guide",
+                                    outcome: { reply: `«...Non mi aspettavo delle scuse da una Guida, ${gName}. D'accordo, mettiamoci una pietra sopra.»`, happyDelta: 2, goldDelta: 0, manaGain: 1, bonusText: "🤝 Tensione sciolta: Fiducia recuperata e +1 Mana!" }
+                                },
+                                {
+                                    label: "«Pretendo risultati. Tieni questa paga e non lamentarti più.» (-40 🪙)",
+                                    nextStep: "2_end", trustDelta: -6, tag: "mercenary_pact",
+                                    outcome: { reply: `«Oro freddo per un patto freddo, ${gName}. Farò il mio lavoro, nulla di più.»`, happyDelta: -1, goldDelta: -40, manaGain: 2, bonusText: "🥶 Rapporto Mercenario: -40 🪙, +2 Mana ma morale freddo." }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+            city_crossroads: {
+                id: "city_crossroads",
+                contextLabel: "🏙️ Sosta in Città",
+                buildSteps: (hero, gName, mem) => {
+                    const hadGreed = mem.indexOf("vow_greed") !== -1;
+                    const hadProtector = mem.indexOf("vow_protector") !== -1;
+                    return {
+                        0: {
+                            speakerLine: hadGreed
+                                ? `«${gName}, guarda tutti questi mercanti! Ricordo che mi avevi detto di puntare all'oro: come ci muoviamo in questa città?»`
+                                : (hadProtector
+                                    ? `«${gName}, finalmente mura sicure. Hai mantenuto la parola di proteggere il gruppo. Come impieghiamo questa sosta?»`
+                                    : `«${gName}, le strade pullulano di locande, botteghe e voci. Cosa dovremmo fare prima di ripartire?»`),
+                            options: [
+                                { label: "«Concediamoci una serata alla Locanda: ci serve morale alto.»", nextStep: "1_tavern", trustDelta: 7, tag: "city_tavern" },
+                                { label: "«Rinforziamo le difese e studiamo i punti deboli dei prossimi nemici.»", nextStep: "1_tactics", trustDelta: 5, tag: "city_tactics" },
+                                { label: "«Non perdiamo tempo: raccogliamo taglie e ripartiamo subito a caccia.»", nextStep: "1_hunt", trustDelta: -3, tag: "city_hunt" }
+                            ]
+                        },
+                        "1_tavern": {
+                            speakerLine: `«Ottima idea, ${gName}! Una volta tanto ragioni come uno di noi. A chi dedichiamo il primo brindisi?»`,
+                            options: [
+                                {
+                                    label: "«A te e alla tua forza: senza di te saremmo già caduti.»",
+                                    nextStep: "2_end", trustDelta: 8, tag: "toast_hero",
+                                    outcome: { reply: `«Al nostro legame allora, ${gName}! Mi sento pronto ad affrontare dieci draghi!»`, happyDelta: 4, goldDelta: 0, manaGain: 2, fullHeal: true, bonusText: "🍻 Spirito Radioso! Noia e Fame azzerate, 100% PV e +2 Mana!" }
+                                },
+                                {
+                                    label: "«A tutta la Compagnia: uniti nessuno può spezzarci.»",
+                                    nextStep: "2_end", trustDelta: 6, tag: "toast_party",
+                                    outcome: { reply: `«Hai ragione, ${gName}. Questa squadra è diventata una vera famiglia!»`, happyDelta: 3, goldDelta: 25, manaGain: 1, bonusText: "💞 Coesione di Squadra: +3 Morale, +25 🪙 e +1 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_tactics": {
+                            speakerLine: `«La tua lucidità mi stupisce sempre, ${gName}. Preferisci che mi concentri sulla rapidità o sulla resistenza?»`,
+                            options: [
+                                {
+                                    label: "«Velocità e precisione: colpisci per primo prima che reagiscano.»",
+                                    nextStep: "2_end", trustDelta: 5, tag: "focus_speed",
+                                    outcome: { reply: `«Ricevuto, ${gName}. Nessuno mi coglierà più impreparato!»`, happyDelta: 2, goldDelta: 0, manaGain: 2, resetAngry: true, bonusText: "⚡ Riflessi Pronti: Rabbia azzerata, +2 Morale e +2 Mana!" }
+                                },
+                                {
+                                    label: "«Resistenza e disciplina: incassa i colpi e logora il nemico.»",
+                                    nextStep: "2_end", trustDelta: 5, tag: "focus_guard",
+                                    outcome: { reply: `«Sarò uno scudo incrollabile sotto la tua guida, ${gName}.»`, happyDelta: 2, goldDelta: 0, manaGain: 1, fullHeal: true, bonusText: "🛡️ Guardia Salda: 100% PV recuperati e +2 Morale!" }
+                                }
+                            ]
+                        },
+                        "1_hunt": {
+                            speakerLine: `«Sempre di corsa, eh ${gName}? Nemmeno il tempo di toglierci la polvere di dosso... Dimmi almeno che ne varrà la pena.»`,
+                            options: [
+                                {
+                                    label: "«Fidati di me: ci aspettano ricompense enormi fuori da queste mura.»",
+                                    nextStep: "2_end", trustDelta: 3, tag: "promised_glory",
+                                    outcome: { reply: `«Me lo ricorderò, ${gName}. Non deludermi sul campo di battaglia!»`, happyDelta: 1, goldDelta: 50, manaGain: 1, bonusText: "🔥 Scommessa della Guida: +50 🪙 e +1 Mana!" }
+                                },
+                                {
+                                    label: "«Il riposo è per i deboli. Muoviamoci.»",
+                                    nextStep: "2_end", trustDelta: -7, tag: "broken_promise",
+                                    outcome: { reply: `«...Va bene, ${gName}. Ma prima o poi anche la corda più tesa si spezza.»`, happyDelta: -2, goldDelta: 0, manaGain: 0, bonusText: "⚠️ Risentimento registrato nella memoria dell'eroe." }
+                                }
+                            ]
+                        }
+                    };
+                }
+            }
+        };
+
+        // ARRICCHIMENTO ONLINE GRATUITO (SENZA API KEY): FLAVOR TEXT REALE DA SCRYFALL
+        const fetchFreeScryfallFlavorEcho = (heroObj, callback) => {
+            try {
+                const col = (heroObj && heroObj.manaIdentity && heroObj.manaIdentity[0]) ? heroObj.manaIdentity[0] : "W";
+                const validCol = ["W", "U", "B", "R", "G"].indexOf(col) !== -1 ? col : "W";
+                fetch("https://api.scryfall.com/cards/random?q=c%3A" + validCol + "+has%3Aflavor")
+                    .then(res => res.ok ? res.json() : null)
+                    .then(data => {
+                        if (data && data.flavor_text && typeof callback === "function") {
+                            const cleanQuote = String(data.flavor_text).replace(/\s+/g, " ").trim();
+                            callback("«" + cleanQuote + "» — (" + data.name + ")");
+                        }
+                    })
+                    .catch(() => {});
+            } catch (e) {}
+        };
+
+        const openGuideConversation = (contextType, targetHero) => {
+            const h = targetHero || character;
+            if (!h || combatState) return;
+            const gName = getHeroGuideName(h);
+            if (!gName) {
+                setShowGuideSetupModal(true);
+                return;
+            }
+            const treeId = contextType === "city" ? "city_crossroads" : "bivacco_fire";
+            const treeDef = GUIDE_DIALOGUE_TREES[treeId];
+            const mem = Array.isArray(h.dialogueMemory) ? h.dialogueMemory : [];
+            const steps = treeDef.buildSteps(h, gName, mem);
+
+            setActiveGuideDialogue({
+                heroId: h.id,
+                treeId: treeId,
+                stepKey: 0,
+                stepsMap: steps,
+                transcript: [],
+                scryfallEcho: ""
+            });
+
+            fetchFreeScryfallFlavorEcho(h, (quoteText) => {
+                setActiveGuideDialogue(prev => prev && prev.heroId === h.id ? Object.assign({}, prev, { scryfallEcho: quoteText }) : prev);
+            });
+        };
+
+        const chooseGuideDialogueOption = (opt) => {
+            if (!activeGuideDialogue || !opt) return;
+            const targetH = (party || []).find(p => p && p.id === activeGuideDialogue.heroId) || character;
+            if (!targetH) return;
+            const curNode = activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey];
+            const newTranscript = activeGuideDialogue.transcript.concat([
+                { who: targetH.name, text: curNode.speakerLine },
+                { who: getHeroGuideName(targetH) || "Guida", text: opt.label }
+            ]);
+
+            let nextHero = Object.assign({}, targetH);
+            nextHero.guideTrust = Math.max(0, Math.min(100, (nextHero.guideTrust !== undefined ? nextHero.guideTrust : 50) + (opt.trustDelta || 0)));
+            if (opt.tag) {
+                const mem = Array.isArray(nextHero.dialogueMemory) ? nextHero.dialogueMemory.slice() : [];
+                if (mem.indexOf(opt.tag) === -1) mem.push(opt.tag);
+                nextHero.dialogueMemory = mem.slice(-12);
+            }
+
+            if (opt.nextStep === "2_end" && opt.outcome) {
+                const out = opt.outcome;
+                const ms = Object.assign({}, nextHero.moodStats || {});
+                ms.happyPoints = Math.max(0, (ms.happyPoints || 0) + (out.happyDelta || 0));
+                ms.boredNodes = 0;
+                if (out.fullHeal) {
+                    ms.hungryNodes = 0;
+                    nextHero.currentHP = getFinalStats(nextHero).maxHP;
+                }
+                if (out.resetAngry) ms.lastInTurnStreak = 0;
+                nextHero.moodStats = ms;
+                if (out.goldDelta) nextHero.gold = Math.max(0, (nextHero.gold || 0) + out.goldDelta);
+                if (out.manaGain > 0) {
+                    const pool = Object.assign({}, nextHero.manaPool || {});
+                    (nextHero.manaIdentity || ["W"]).forEach(c => { pool[c] = Math.min(12, (pool[c] || 0) + out.manaGain); });
+                    nextHero.manaPool = pool;
+                }
+                saveCharState(nextHero);
+                if (typeof playTriadSfx === "function") playTriadSfx((opt.trustDelta || 0) >= 0 ? "win" : "flip_bad");
+
+                setActiveGuideDialogue(Object.assign({}, activeGuideDialogue, {
+                    stepKey: "2_end",
+                    transcript: newTranscript,
+                    finalReply: out.reply,
+                    finalBonusText: out.bonusText
+                }));
+                return;
+            }
+
+            saveCharState(nextHero);
+            setActiveGuideDialogue(Object.assign({}, activeGuideDialogue, {
+                stepKey: opt.nextStep,
+                transcript: newTranscript
+            }));
+        };
+
+        // ============================================================================
         // --- MODULO D: STORY FLAGS, CRONACHE RAMIFICATE & BOSS CON RELIQUIE       ---
         // ============================================================================
         const [showChroniclesModal, setShowChroniclesModal] = useState(false);
@@ -11011,7 +11331,7 @@
 
             let updatedActiveHero = null;
 
-            const updatedPartyList = currentPartyList.map(member => {
+            let updatedPartyList = currentPartyList.map(member => {
                 const isAct = member.id === charState.id;
                 const baseMember = isAct ? charState : member;
                 const res = applySingleHeroRewards(baseMember, effectiveRewards, isAct, requestedNode, currentPartyList.length);
@@ -11024,6 +11344,24 @@
                 if (isAct) updatedActiveHero = finalHero;
                 return finalHero;
             });
+
+            if (requestedNode && requestedNode !== charState.currentNode) {
+                const deadNamesNow = updatedPartyList.filter(h => h && h.status === "dead").map(h => h.name);
+                updatedPartyList = updatedPartyList.map(h => {
+                    if (!h) return h;
+                    const ms = Object.assign({}, h.moodStats || {});
+                    ms.hungryNodes = (ms.hungryNodes || 0) + 1;
+                    ms.boredNodes = (ms.boredNodes || 0) + 1;
+                    let griefLeft = h.griefNodesLeft || 0;
+                    let griefName = h.grievingForName || null;
+                    if (griefLeft > 0 && griefName && deadNamesNow.indexOf(griefName) === -1) {
+                        griefLeft = 0;
+                        griefName = null;
+                    }
+                    return Object.assign({}, h, { moodStats: ms, griefNodesLeft: griefLeft, grievingForName: griefName });
+                });
+                updatedActiveHero = updatedPartyList.find(h => h.id === charState.id) || updatedPartyList[0];
+            }
 
             if (!updatedActiveHero) updatedActiveHero = updatedPartyList[0];
 
@@ -15245,6 +15583,9 @@
             }
             justBeatBossRef.current = false;
             setShowCityHubModal(true);
+            if (getHeroGuideName(character) && Math.random() < 0.35) {
+            setTimeout(() => openGuideConversation("city", character), 450);
+            }
         };
 
         // Wrapper modale dedicato per ogni bottega/servizio (così non si aprono in mezzo alla schermata!)
@@ -19165,7 +19506,14 @@
                             </button>
                             <button
                                 disabled={Boolean(combatState)}
-                                onClick={() => !combatState && setShowCampfireModal(!showCampfireModal)}
+                                onClick={() => {
+                                if (combatState) return;
+                                const opening = !showCampfireModal;
+                                setShowCampfireModal(opening);
+                                if (opening && getHeroGuideName(character) && Math.random() < 0.35) {
+                                setTimeout(() => openGuideConversation("bivacco", character), 450);
+                                   }
+                                }}
                                 className={`bg-emerald-800 hover:bg-emerald-700 text-white font-black px-3 py-2 rounded-lg text-xs shadow ${combatState ? "opacity-35 pointer-events-none grayscale select-none" : ""}`}
                             >
                                 ⛺ Bivacco
@@ -19183,6 +19531,19 @@
                                 className={`bg-gradient-to-r from-cyan-700 to-indigo-700 hover:from-cyan-600 hover:to-indigo-600 text-white font-black px-3 py-2 rounded-lg text-xs shadow border border-cyan-300/70 ${combatState ? "opacity-35 pointer-events-none grayscale select-none" : ""}`}
                             >
                                 🗺️ Mappa
+                            </button>
+                            <button
+                                onClick={() => setShowBondsMoodModal(true)}
+                                className="bg-gradient-to-r from-pink-800 to-rose-700 hover:from-pink-700 hover:to-rose-600 text-white font-black px-3 py-2 rounded-lg text-xs shadow border border-pink-300/70"
+                            >
+                                💞 Legami
+                            </button>
+                            <button
+                                disabled={Boolean(combatState)}
+                                onClick={() => openGuideConversation("bivacco", character)}
+                                className={`bg-gradient-to-r from-indigo-700 to-violet-700 hover:from-indigo-600 hover:to-violet-600 text-white font-black px-3 py-2 rounded-lg text-xs shadow border border-indigo-300/70 ${combatState ? "opacity-35 pointer-events-none grayscale select-none" : ""}`}
+                            >
+                                💬 Parla
                             </button>
                             {activeDungeonRun && !combatState && (
                                 <button
@@ -22998,6 +23359,326 @@
                         document.body
                     )}
 
+                    {/* ===================================================================== */}
+                    {/* CUT-IN ESPLOSIONE DELL'IRA (CORNICE ROSSO FUOCO LAMPEGGIANTE)         */}
+                    {/* ===================================================================== */}
+                    {showWrathCutIn && ReactDOM.createPortal(
+                        <div
+                            onClick={() => setShowWrathCutIn(null)}
+                            className="fixed inset-0 w-screen h-[100dvh] z-[10040] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 animate-fade"
+                        >
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-full max-w-xl rounded-2xl overflow-hidden border-4 border-red-500 bg-red-950/95 shadow-[0_0_70px_rgba(239,68,68,1)] animate-pulse"
+                            >
+                                <div className="bg-gradient-to-r from-red-950 via-red-700 to-red-950 px-4 py-2.5 border-b-2 border-amber-300 text-center">
+                                    <p className="font-rpg-title text-sm sm:text-lg font-black text-amber-200 uppercase tracking-wider drop-shadow">
+                                        🔥 L'IRA ESPLODE PER LA PERDITA DELL'AMICO! 🔥
+                                    </p>
+                                    <p className="text-xs font-bold text-white">
+                                        {showWrathCutIn.heroName} impazzisce dal dolore per la morte di {showWrathCutIn.deceasedName}!
+                                    </p>
+                                </div>
+                                <div className="relative w-full aspect-[4/3] bg-black overflow-hidden">
+                                    <img
+                                        src={showWrathCutIn.imgUrl}
+                                        alt="Esplosione dell'Ira"
+                                        onError={(e) => { if (e.target.getAttribute("src") !== "./ira_R.png") e.target.src = "./ira_R.png"; }}
+                                        className="w-full h-full object-cover object-center"
+                                    />
+                                    <div className="absolute inset-0 ring-inset ring-8 ring-red-600/70 pointer-events-none" />
+                                </div>
+                                <div className="p-3.5 bg-black/90 text-center space-y-2">
+                                    <p className="text-xs sm:text-sm font-black text-amber-300">
+                                        ⚡ BUFF IRA ATTIVO: +45% {showWrathCutIn.isCaster ? "MAGIA & COSTITUZIONE" : "FORZA & COSTITUZIONE"} per tutta la battaglia!
+                                    </p>
+                                    <p className="text-[11px] text-red-200">
+                                        Hai sbloccato il tasto <b>🔥 SCATENA L'IRA</b> nel tuo turno per dimezzare i PV del nemico!
+                                    </p>
+                                    <button
+                                        onClick={() => setShowWrathCutIn(null)}
+                                        className="bg-red-600 hover:bg-red-500 text-white font-black text-xs px-5 py-2 rounded-xl border border-amber-300 uppercase shadow-lg"
+                                    >
+                                        ⚔️ Scatena la Vendetta!
+                                    </button>
+                                </div>
+                            </div>
+                        </div>,
+                        document.body
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MODALE LEGAMI DI COMPAGNIA, CAVALCATURA & STATI D'ANIMO               */}
+                    {/* ===================================================================== */}
+                    {showBondsMoodModal && character && renderDedicatedModal(
+                        (() => {
+                            const mood = getHeroMoodInfo(character);
+                            const mBond = character.mount ? getMountBondInfo(character) : null;
+                            const allies = (party || []).filter(h => h && h.id !== character.id);
+
+                            return (
+                                <div className="bg-gradient-to-b from-slate-950 via-rose-950/60 to-slate-950 border-4 border-pink-400 rounded-2xl p-4 text-white space-y-3 shadow-2xl">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-2">
+                                        <h3 className="font-rpg-title text-sm sm:text-base font-black text-pink-300">
+                                            💞 Legami, Cavalcatura & Umore — {character.name}
+                                        </h3>
+                                        <div className="flex items-center gap-1.5">
+                                            <button
+                                                onClick={() => { setShowBondsMoodModal(false); setShowGuideSetupModal(true); }}
+                                                className="bg-indigo-700 hover:bg-indigo-600 text-white font-black text-[10px] px-2.5 py-1 rounded-lg border border-indigo-300"
+                                            >
+                                                👑 Nomi Guide
+                                            </button>
+                                            <button onClick={() => setShowBondsMoodModal(false)} className="bg-red-900 text-white font-black text-xs px-3 py-1 rounded-lg">✕</button>
+                                        </div>
+                                    </div>
+
+                                    {party.length > 1 && (
+                                        <div className="flex gap-1.5 overflow-x-auto pb-1">
+                                            {party.map(h => (
+                                                <button
+                                                    key={h.id}
+                                                    onClick={() => setCharacter(h)}
+                                                    className={`px-2.5 py-1 rounded-lg text-xs font-black border shrink-0 ${character.id === h.id ? "bg-pink-400 text-black border-white" : "bg-gray-900 text-gray-300 border-gray-700"}`}
+                                                >
+                                                    {(h.griefNodesLeft || 0) > 0 ? "😢 " : (getHeroMoodInfo(h).icon + " ")}{h.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <div className="bg-black/60 border border-amber-400/60 rounded-xl p-3 space-y-1">
+                                        <p className="text-xs font-black text-amber-300">
+                                            Stato d'Animo Attuale: {mood.icon} {mood.label} • Fiducia in {getHeroGuideName(character) || "Guida"}: {character.guideTrust !== undefined ? character.guideTrust : 50}%
+                                        </p>
+                                        <p className="text-[11px] text-gray-200">{mood.tip}</p>
+                                        {(character.griefNodesLeft || 0) > 0 && (
+                                            <p className="text-[11px] font-black text-blue-300 bg-blue-950/80 border border-blue-400 rounded-lg p-2 mt-1">
+                                                😢 IN LUTTO PER {String(character.grievingForName || "UN AMICO").toUpperCase()}: -15% a tutte le Statistiche per ancora {character.griefNodesLeft} nodi/battaglie (sparisce subito se lo resusciti!).
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    {character.mount && mBond && (
+                                        <div className="bg-black/60 border border-emerald-400/60 rounded-xl p-3 space-y-1">
+                                            <p className="text-xs font-black text-emerald-300">
+                                                🐴 Legame Cavalcatura ({character.mount.name}): Liv. {mBond.level} — {mBond.title}
+                                            </p>
+                                            <p className="text-[11px] text-gray-200">
+                                                Bonus attacco in sella: <b>+{mBond.dmgBonus} Danni</b> • +{Math.floor(mBond.level / 2)} FOR/AGI • Esperienza Sella: {character.mountBondXp || 0}{mBond.nextAt ? ("/" + mBond.nextAt) : " (MAX)"}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] font-black uppercase text-pink-300 tracking-wider">Legami con la Compagnia (Lv. 3+ sblocca l'Esplosione dell'Ira):</p>
+                                        {allies.length === 0 ? (
+                                            <p className="text-xs text-gray-400 italic">Recluta altri compagni per stringere legami di squadra!</p>
+                                        ) : allies.map(al => {
+                                            const pts = getPairBondPoints(character, al);
+                                            const bInf = getBondTierInfo(pts);
+                                            return (
+                                                <div key={al.id} className="bg-gray-900/90 border border-pink-500/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <p className="text-xs font-black text-white">
+                                                            {al.status === "dead" ? "💀 " : "🛡️ "}{al.name} — <span className="text-pink-300">Lv.{bInf.level} {bInf.title}</span>
+                                                        </p>
+                                                        <p className="text-[10px] text-gray-300">
+                                                            Punti Legame: <b>{pts}{bInf.nextAt ? ("/" + bInf.nextAt) : " (MAX)"}</b> • Bonus insieme: +{bInf.rollBonus} D20
+                                                        </p>
+                                                    </div>
+                                                    {bInf.level >= 3 && (
+                                                        <span className="bg-red-900/90 border border-red-400 text-red-200 text-[9px] font-black px-2 py-1 rounded-full shrink-0">
+                                                            🔥 Ira Attiva
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        () => setShowBondsMoodModal(false),
+                        false
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MODALE IDENTITÀ DELLA GUIDA (SINGOLO O MULTIPLAYER PER OGNI EROE)     */}
+                    {/* ===================================================================== */}
+                    {showGuideSetupModal && character && ReactDOM.createPortal(
+                        <div
+                            onClick={() => setShowGuideSetupModal(false)}
+                            className="fixed inset-0 w-screen h-[100dvh] z-[10042] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 animate-fade"
+                        >
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-full max-w-md bg-gradient-to-b from-slate-950 via-indigo-950 to-slate-950 border-4 border-indigo-400 rounded-2xl p-4 text-white space-y-3 shadow-2xl"
+                            >
+                                <div className="flex items-center justify-between border-b border-white/15 pb-2">
+                                    <h3 className="font-rpg-title text-base font-black text-amber-300">
+                                        👑 La Voce della Guida
+                                    </h3>
+                                    <button onClick={() => setShowGuideSetupModal(false)} className="bg-red-900 text-white font-black text-xs px-2.5 py-1 rounded-lg">✕</button>
+                                </div>
+                                <p className="text-xs text-indigo-100 leading-relaxed">
+                                    Gli eroi percepiscono la tua presenza come una <b>Guida Superiore</b>. Inserisci il tuo nome (o i nomi dei giocatori in Multiplayer): li useranno nei dialoghi e quando cambiano stato d'animo!
+                                </p>
+                                <div className="grid grid-cols-2 gap-1.5 bg-black/60 p-1 rounded-xl border border-indigo-500/50">
+                                    <button
+                                        onClick={() => saveGuideConfig(Object.assign({}, guideConfig, { mode: "single" }))}
+                                        className={`py-1.5 rounded-lg text-xs font-black ${guideConfig.mode !== "multi" ? "bg-amber-400 text-black" : "text-gray-300"}`}
+                                    >
+                                        🧍 Guida Unica (Singolo)
+                                    </button>
+                                    <button
+                                        onClick={() => saveGuideConfig(Object.assign({}, guideConfig, { mode: "multi" }))}
+                                        className={`py-1.5 rounded-lg text-xs font-black ${guideConfig.mode === "multi" ? "bg-amber-400 text-black" : "text-gray-300"}`}
+                                    >
+                                        👥 Multiplayer (1 per Eroe)
+                                    </button>
+                                </div>
+
+                                {guideConfig.mode !== "multi" ? (
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-black uppercase text-amber-300">Il tuo Nome da Guida per tutta la Compagnia:</label>
+                                        <input
+                                            type="text"
+                                            value={guideConfig.globalName || ""}
+                                            onChange={(e) => saveGuideConfig(Object.assign({}, guideConfig, { globalName: e.target.value }))}
+                                            placeholder="Es. Matteo..."
+                                            className="w-full bg-black/80 border-2 border-indigo-400 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-amber-400"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                        {(party.length > 0 ? party : [character]).map(h => (
+                                            <div key={h.id} className="space-y-0.5">
+                                                <label className="text-[10px] font-black text-cyan-300">🛡️ Guida di {h.name}:</label>
+                                                <input
+                                                    type="text"
+                                                    value={(guideConfig.perHero && guideConfig.perHero[h.id]) || ""}
+                                                    onChange={(e) => {
+                                                        const nextMap = Object.assign({}, guideConfig.perHero || {});
+                                                        nextMap[h.id] = e.target.value;
+                                                        saveGuideConfig(Object.assign({}, guideConfig, { perHero: nextMap }));
+                                                    }}
+                                                    placeholder={"Nome giocatore per " + h.name + "..."}
+                                                    className="w-full bg-black/80 border border-indigo-400 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white"
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <button
+                                    onClick={() => {
+                                        setShowGuideSetupModal(false);
+                                        setEventBanner(`👑✨ Legame Stabilito! Gli eroi ora riconoscono la voce di **${getHeroGuideName(character) || "Guida"}**!`);
+                                    }}
+                                    className="w-full bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-black font-black py-2.5 rounded-xl text-xs uppercase shadow-lg"
+                                >
+                                    ✨ Conferma Identità della Guida
+                                </button>
+                            </div>
+                        </div>,
+                        document.body
+                    )}
+
+                    {/* ===================================================================== */}
+                    {/* MODALE DIALOGO RAMIFICATO A 3 TURNI & MEMORIA EPISODICA               */}
+                    {/* ===================================================================== */}
+                    {activeGuideDialogue && !combatState && ReactDOM.createPortal(
+                        (() => {
+                            const talkHero = (party || []).find(p => p && p.id === activeGuideDialogue.heroId) || character;
+                            if (!talkHero) return null;
+                            const gName = getHeroGuideName(talkHero) || "Guida";
+                            const trust = talkHero.guideTrust !== undefined ? talkHero.guideTrust : 50;
+                            const isFinished = activeGuideDialogue.stepKey === "2_end";
+                            const curStep = !isFinished ? activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey] : null;
+
+                            return (
+                                <div
+                                    onClick={() => isFinished && setActiveGuideDialogue(null)}
+                                    className="fixed inset-0 w-screen h-[100dvh] z-[10045] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 animate-fade"
+                                >
+                                    <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-gradient-to-b from-slate-950 via-indigo-950/90 to-slate-950 border-4 border-amber-400 rounded-2xl p-4 text-white space-y-3 shadow-[0_0_50px_rgba(99,102,241,0.65)]"
+                                    >
+                                        <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
+                                            <div>
+                                                <span className="text-[10px] font-black uppercase text-cyan-300 tracking-wider">
+                                                    {GUIDE_DIALOGUE_TREES[activeGuideDialogue.treeId].contextLabel} • Fiducia in {gName}: {trust}%
+                                                </span>
+                                                <h3 className="font-rpg-title text-base font-black text-amber-300">
+                                                    💬 Dialogo con {talkHero.name}
+                                                </h3>
+                                            </div>
+                                            <button onClick={() => setActiveGuideDialogue(null)} className="bg-red-900 text-white font-black text-xs px-2.5 py-1 rounded-lg">✕</button>
+                                        </div>
+
+                                        {activeGuideDialogue.scryfallEcho && (
+                                            <div className="bg-black/55 border-l-2 border-fuchsia-400 px-3 py-1.5 rounded-r-xl text-[10px] italic text-fuchsia-200">
+                                                🌌 Eco del Multiverso: {activeGuideDialogue.scryfallEcho}
+                                            </div>
+                                        )}
+
+                                        {activeGuideDialogue.transcript.length > 0 && (
+                                            <div className="space-y-1.5 max-h-36 overflow-y-auto bg-black/45 p-2.5 rounded-xl border border-white/10">
+                                                {activeGuideDialogue.transcript.map((line, i) => (
+                                                    <p key={i} className={`text-[11px] leading-snug ${line.who === talkHero.name ? "text-amber-100" : "text-cyan-300 font-bold"}`}>
+                                                        <b>{line.who}:</b> {line.text}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {!isFinished && curStep ? (
+                                            <div className="space-y-2.5">
+                                                <div className="bg-indigo-950/90 border-2 border-indigo-400 rounded-xl p-3">
+                                                    <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
+                                                        {curStep.speakerLine}
+                                                    </p>
+                                                </div>
+                                                <div className="space-y-1.5">
+                                                    <p className="text-[10px] font-black uppercase text-amber-300">Scegli come rispondere ({gName}):</p>
+                                                    {curStep.options.map((opt, idx) => (
+                                                        <button
+                                                            key={idx}
+                                                            onClick={() => chooseGuideDialogueOption(opt)}
+                                                            className="w-full text-left bg-gray-900/95 hover:bg-amber-500 hover:text-black border border-amber-400/70 rounded-xl p-2.5 text-xs font-bold transition-all active:scale-98"
+                                                        >
+                                                            ➤ {opt.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="bg-indigo-950/90 border-2 border-amber-300 rounded-xl p-3 space-y-1.5">
+                                                    <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
+                                                        {activeGuideDialogue.finalReply}
+                                                    </p>
+                                                    <p className="text-[11px] font-black text-emerald-300 pt-1 border-t border-white/10">
+                                                        {activeGuideDialogue.finalBonusText}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    onClick={() => setActiveGuideDialogue(null)}
+                                                    className="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-2.5 rounded-xl text-xs uppercase shadow-lg"
+                                                >
+                                                    ✨ Concludi Conversazione
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })(),
+                        document.body
+                    )}
+
                     {/* 1. MODALE TAVOLO D'AZZARDO DI KRARK & SCATOLA MISTERIOSA DI URZA */}
                     {showKrarkModal && renderDedicatedModal(
                         <div className="bg-gray-900 border-4 border-rose-500 rounded-2xl p-4 shadow-2xl animate-fade space-y-3">
@@ -23844,24 +24525,38 @@
                          </div>
                      )}
                         <div className="flex items-center gap-3">
-                            <div className="relative w-16 h-24 rounded-lg overflow-hidden border-2 border-amber-500 shrink-0">
-                                <img
-                                    src={avatarSrc}
-                                    onError={(e) => handleImgError(e, character.raceId)}
-                                    className={`w-full h-full object-cover object-top ${character.status === "dead" ? "grayscale brightness-50" : (character.currentHP <= 0 ? "brightness-50" : "")}`}
-                                />
-                                {character.status === "dead" && (
-                                    <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-center">
-                                        <span className="text-2xl">💀</span>
-                                        <span className="text-[8px] font-black text-red-500 uppercase">MORTO</span>
-                                    </div>
+                            <div className="relative shrink-0 pt-2">
+                                {(character.griefNodesLeft || 0) > 0 ? (
+                                    <span className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 bg-blue-950/95 border border-blue-400 text-blue-100 text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-lg whitespace-nowrap">
+                                        😢 Lutto ({character.griefNodesLeft})
+                                    </span>
+                                ) : (
+                                    <span className="absolute -top-1 left-1/2 -translate-x-1/2 z-20 bg-black/90 border border-amber-500/70 text-amber-200 text-[9px] font-black px-1.5 py-0.5 rounded-full shadow whitespace-nowrap">
+                                        {getHeroMoodInfo(character).icon} {getHeroMoodInfo(character).label}
+                                    </span>
                                 )}
-                                {character.currentHP <= 0 && character.status !== "dead" && (
-                                    <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center text-center p-1">
-                                        <span className="text-lg">🩸</span>
-                                        <span className="text-[8px] font-black text-orange-300 uppercase">{character.status === "stabilized" ? "STABILE" : "0 PV KO"}</span>
-                                    </div>
-                                )}
+                                <div className={`relative w-16 h-24 rounded-lg overflow-hidden border-2 ${(character.griefNodesLeft || 0) > 0 ? "border-blue-400" : "border-amber-500"}`}>
+                                    <img
+                                        src={avatarSrc}
+                                        onError={(e) => handleImgError(e, character.raceId)}
+                                        className={`w-full h-full object-cover object-top ${character.status === "dead" ? "grayscale brightness-50" : (character.currentHP <= 0 ? "brightness-50" : "")}`}
+                                    />
+                                    {(character.griefNodesLeft || 0) > 0 && character.status !== "dead" && (
+                                        <div className="absolute inset-0 bg-blue-800/45 mix-blend-multiply pointer-events-none" />
+                                    )}
+                                    {character.status === "dead" && (
+                                        <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-center">
+                                            <span className="text-2xl">💀</span>
+                                            <span className="text-[8px] font-black text-red-500 uppercase">MORTO</span>
+                                        </div>
+                                    )}
+                                    {character.currentHP <= 0 && character.status !== "dead" && (
+                                        <div className="absolute inset-0 bg-red-950/70 flex flex-col items-center justify-center text-center p-1">
+                                            <span className="text-lg">🩸</span>
+                                            <span className="text-[8px] font-black text-orange-300 uppercase">{character.status === "stabilized" ? "STABILE" : "0 PV KO"}</span>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="flex-1 min-w-0">
@@ -23908,6 +24603,18 @@
                                 </div>
                             </div>
                         </div>
+
+                        {!combatState && (
+                            <button
+                                onClick={() => openGuideConversation(showCityHubModal ? "city" : "bivacco", character)}
+                                className="w-full bg-indigo-950/85 hover:bg-indigo-900 border border-indigo-400/60 rounded-xl px-3 py-1.5 text-left transition-all active:scale-95 shadow"
+                                title="Tocca per parlare con questo eroe come sua Guida"
+                            >
+                                <p className="text-[11px] italic text-indigo-100 leading-snug">
+                                    💬 {getHeroContextualWhisper(character)}
+                                </p>
+                            </button>
+                        )}
 
                         {/* RISERVA DI MANA PER COLORE + ECONOMIA E SACRIFICIO TESORI */}
                         <div className="bg-gray-950 border border-gray-800 rounded-xl p-2.5 space-y-2">
@@ -25160,6 +25867,14 @@
                                                                 </div>
                                                             ) : (
                                                                 <React.Fragment>
+                                                                    {wrathBattleState && wrathBattleState.canUseUltimate && character && character.id === wrathBattleState.heroId && (
+                                                                        <button
+                                                                            onClick={executeWrathUltimate}
+                                                                            className="w-full bg-gradient-to-r from-red-700 via-orange-600 to-red-700 hover:from-red-600 hover:to-red-600 text-white font-rpg-title font-black py-3 px-4 rounded-xl text-xs sm:text-sm uppercase border-2 border-amber-300 shadow-[0_0_28px_rgba(239,68,68,1)] animate-pulse active:scale-95 mb-2"
+                                                                        >
+                                                                            🔥 SCATENA L'IRA! (-50% PV Nemico • Consuma tutto il Mana)
+                                                                        </button>
+                                                                    )}
                                                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                                                         <button
                                                                             ref={vfxStrBtnRef}
