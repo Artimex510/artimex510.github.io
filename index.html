@@ -11547,7 +11547,7 @@
         // WRAPPER ACQUISTO MERCANTE (GRATITUDINE & GELOSIA) & CIBO (RIFIUTO DA AMMUTINAMENTO)
         const handleBuyFromMerchantWithReaction = (entry) => {
             const prevGold = character ? (character.gold || 0) : 0;
-            buyFromMerchant(entry);
+            handleBuyFromMerchantWithReaction(entry);
             const isItem = entry && entry.type !== "token" && entry.type !== "spell" && RPG_ITEMS_DB[entry.id];
             const price = typeof entry.finalCost === "number" ? entry.finalCost : getEffectiveShopPrice(entry.cost);
             if (isItem && prevGold >= price && party.length > 1) {
@@ -12557,10 +12557,20 @@
                         griefLeft = 0;
                         griefName = null;
                     }
-                    let nextProm = h.pendingPromise ? Object.assign({}, h.pendingPromise, { nodesLeft: (h.pendingPromise.nodesLeft || 0) - 1 }) : null;
-                    return Object.assign({}, h, { moodStats: ms, griefNodesLeft: griefLeft, grievingForName: griefName, pendingPromise: nextProm });
+                   let nextProm = h.pendingPromise ? Object.assign({}, h.pendingPromise, { nodesLeft: (h.pendingPromise.nodesLeft || 0) - 1 }) : null;
+                    let nextGiftCd = Math.max(0, (h.giftCooldownNodes || 0) - 1);
+                    let movedH = Object.assign({}, h, { moodStats: ms, griefNodesLeft: griefLeft, grievingForName: griefName, pendingPromise: nextProm, giftCooldownNodes: nextGiftCd });
+                    if (typeof evaluateHeroDreams === "function") {
+                        const dr = evaluateHeroDreams(movedH, updatedPartyList);
+                        movedH = dr.hero;
+                        if (dr.msg) setEventBanner(prev => (prev ? prev + dr.msg : dr.msg.trim()));
+                    }
+                    return movedH;
                 });
                 updatedActiveHero = updatedPartyList.find(h => h.id === charState.id) || updatedPartyList[0];
+                if (updatedPartyList.length > 1 && Math.random() < 0.40 && typeof triggerPartyBanter === "function") {
+                    triggerPartyBanter(updatedPartyList, "travel");
+                }
             }
 
             if (!updatedActiveHero) updatedActiveHero = updatedPartyList[0];
@@ -13177,7 +13187,11 @@
                 deathFailures: 0,
                 deathSuccesses: 0
             });
-            saveCharState(updated);
+            const pactEvo = (typeof checkAndEvolvePersonality === "function") ? checkAndEvolvePersonality(updated, "pact") : { hero: updated, evolvedMsg: "" };
+            const finalPactHero = (typeof appendHeroDiaryEntry === "function")
+                ? appendHeroDiaryEntry(pactEvo.hero, "evolution", "Ho firmato col sangue un Patto Demoniaco... spero di non pentirmene.")
+                : pactEvo.hero;
+            saveCharState(finalPactHero);
             setShowDemonicPactModal(false);
             setPactFromTemptationHero(null);
             triggerEpicImpact("crit_red");
@@ -16812,6 +16826,7 @@
             setInCitySession(true);
             setBachecaReturnActive(false);
             setShowCityHubModal(true);
+            if (typeof maybeTriggerSurpriseGift === "function") maybeTriggerSurpriseGift(party);
             if (getHeroGuideName(character) && Math.random() < 0.35) {
                 setTimeout(() => openGuideConversation("city", character), 450);
             }
@@ -26006,7 +26021,7 @@
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="bg-yellow-950 border border-yellow-600 text-yellow-300 font-black px-2 py-0.5 rounded text-xs">🪙 {character.gold || 0}</span>
-                                    <button onClick={sacrificeFoodToken} className="bg-emerald-950 hover:bg-emerald-900 border border-emerald-500 text-emerald-200 font-black px-2 py-0.5 rounded text-xs">
+                                    <button onClick={handleFoodClickWithWill} className="bg-emerald-950 hover:bg-emerald-900 border border-emerald-500 text-emerald-200 font-black px-2 py-0.5 rounded text-xs">
                                         🍖 Cibo: {character.food || 0} (+6 PV)
                                     </button>
                                 </div>
@@ -26500,7 +26515,7 @@
                                                         </button>
                                                     )}
                                                     <button
-                                                        onClick={() => buyFromMerchant(entry)}
+                                                        onClick={() => handleBuyFromMerchantWithReaction(entry)}
                                                         className="flex-1 bg-yellow-500 hover:bg-yellow-400 text-black font-black text-[11px] py-1.5 px-2 rounded-lg shadow"
                                                     >
                                                         🛒 Acquista ({isDiscounted ? `${displayPrice}🪙 ` : `${displayPrice} 🪙`}{isDiscounted ? `(-15%)` : ""})
@@ -26599,7 +26614,7 @@
                                             <div className="flex gap-2">
                                                 {shopEntry && (
                                                     <button
-                                                        onClick={() => { buyFromMerchant(shopEntry); setZoomedItemModal(null); }}
+                                                        onClick={() => {handleBuyFromMerchantWithReaction(shopEntry); setZoomedItemModal(null); }}
                                                         className="flex-1 bg-yellow-500 hover:bg-yellow-400 text-black font-black py-2.5 rounded-xl text-xs uppercase shadow"
                                                     >
                                                         🛒 Acquista ({shopEntry.cost} 🪙)
