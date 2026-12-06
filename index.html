@@ -7361,7 +7361,7 @@
             const newPartyList = [...livingMembers, recruit];
             savePartyState(newPartyList);
             setPendingMercenaryHero(null);
-            setShowMercenaryModal(false);
+            closeCitySubWindow(() => setShowMercenaryModal(false));
             setEventBanner(recruitMsg);
         };
 
@@ -14036,6 +14036,12 @@
             clearCookingTimer();
             setShowCookingModal(false);
             setCookState(null);
+            if (cookingReturnTo === "mercenary" && inCitySession && !combatState) {
+                setShowMercenaryModal(true);
+            } else if (cookingReturnTo === "campfire" && !combatState) {
+                setShowCampfireModal(true);
+            }
+            setCookingReturnTo(null);
         };
 
         const startCookingContest = (chefId) => {
@@ -14356,7 +14362,7 @@
             if (!character) return;
             const updated = Object.assign({}, character, { activeBounty: bountyObj });
             saveCharState(updated);
-            setShowBountyModal(false);
+            closeCitySubWindow(() => setShowBountyModal(false));
             setEventBanner(`🎯📜 TAGLIA ACCETTATA: **${bountyObj.title}** (${bountyObj.conditionText})! Completala in battaglia per ottenere **+${bountyObj.rewardGold}🪙, +${bountyObj.rewardExp} EXP** e il Titolo A4 **"${bountyObj.honorTitle}"**!`);
         };
 
@@ -14972,7 +14978,7 @@
                 inventory: curInv
             });
             saveCharState(updated);
-            setShowKrarkModal(false);
+            closeCitySubWindow(() => setShowKrarkModal(false));
             setEventBanner(`🎁✨ SCATOLA MISTERIOSA DI URZA APERTA! Dentro trovi: **${prizeItem.name}**${formatItemBonuses(prizeItem)} (aggiunto allo Zaino)!`);
         };
 
@@ -15149,7 +15155,7 @@
             }
 
             saveCharState(updated);
-            setShowAlchemyModal(false);
+            closeCitySubWindow(() => setShowAlchemyModal(false));
             setEventBanner(msg);
         };
 
@@ -15170,6 +15176,28 @@
         const [showCityHubModal, setShowCityHubModal] = useState(false);
         const [showBachecaModal, setShowBachecaModal] = useState(false);
         const [showBattleOptionsModal, setShowBattleOptionsModal] = useState(false);
+
+        const [inCitySession, setInCitySession] = useState(false);
+        const [bachecaReturnActive, setBachecaReturnActive] = useState(false);
+        const [cookingReturnTo, setCookingReturnTo] = useState(null); // "mercenary" | "campfire" | null
+
+        const exitCityToStory = () => {
+            setShowCityHubModal(false);
+            setShowBachecaModal(false);
+            setInCitySession(false);
+            setBachecaReturnActive(false);
+        };
+
+        const closeCitySubWindow = (closeFn) => {
+            if (typeof closeFn === "function") closeFn();
+            if (inCitySession && !combatState) {
+                setShowCityHubModal(true);
+                if (bachecaReturnActive) {
+                    setShowBachecaModal(true);
+                    setBachecaReturnActive(false);
+                }
+            }
+        };
 
         // ============================================================================
         // --- LIBRO DELLE POWER NINE (ALBUM 3x3) & TRIADE PLANARE (CON EFFETTI 3D) ---
@@ -15568,8 +15596,7 @@
         const handleGoToCityClick = () => {
             if (combatState) return;
             if (showCityHubModal) {
-                setShowCityHubModal(false);
-                setShowBachecaModal(false);
+                exitCityToStory();
                 return;
             }
             // Se hai appena sconfitto un grande Boss, entri in Città in sicurezza (0% imboscata)
@@ -15582,9 +15609,11 @@
                 return;
             }
             justBeatBossRef.current = false;
+            setInCitySession(true);
+            setBachecaReturnActive(false);
             setShowCityHubModal(true);
             if (getHeroGuideName(character) && Math.random() < 0.35) {
-            setTimeout(() => openGuideConversation("city", character), 450);
+                setTimeout(() => openGuideConversation("city", character), 450);
             }
         };
 
@@ -15592,17 +15621,17 @@
         // Wrapper modale dedicato per ogni bottega/servizio (con cambio rapido Eroe in Città!)
         const renderDedicatedModal = (contentNode, closeFn, allowBackToCity) => ReactDOM.createPortal(
             <div
-                onClick={closeFn}
+                onClick={() => allowBackToCity ? closeCitySubWindow(closeFn) : closeFn()}
                 className="fixed inset-0 w-screen h-[100dvh] z-[10002] bg-black/82 backdrop-blur-sm flex items-center justify-center p-3 animate-fade"
             >
                 <div onClick={(e) => e.stopPropagation()} className="w-full max-w-2xl max-h-[86dvh] overflow-y-auto rounded-2xl shadow-2xl space-y-2">
-                    {allowBackToCity && !combatState && (
+                    {allowBackToCity && inCitySession && !combatState && (
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <button
-                                onClick={() => { closeFn(); setShowCityHubModal(true); }}
+                                onClick={() => closeCitySubWindow(closeFn)}
                                 className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-3.5 py-1.5 rounded-lg shadow border border-amber-200 shrink-0"
                             >
-                                ⬅ Torna alla Mappa Città
+                                {bachecaReturnActive ? "⬅ Torna alla Bacheca" : "⬅ Torna alla Mappa Città"}
                             </button>
                             {party.length > 1 && (
                                 <div className="flex items-center gap-1 overflow-x-auto max-w-full">
@@ -16582,7 +16611,7 @@
                 gold: (character.gold || 0) - goldCost
             });
             saveCharState(updated);
-            setShowRunesModal(false);
+            closeCitySubWindow(() => setShowRunesModal(false));
             setEventBanner(`💎⚡ PIETRA DEL POTERE INCASTONATA! **${wpn.name}** acquisisce **${runeObj.kw}** e **+${runeObj.bonus} ${runeObj.stat.toUpperCase()}**!`);
         };
 
@@ -17088,6 +17117,8 @@
             setLastRollInfo(null);
             setEventBanner(null);
             setShowCityHubModal(false);
+            setInCitySession(false);
+            setBachecaReturnActive(false);
             setShowBachecaModal(false);
             setShowBattleOptionsModal(false);
             setShowMerchant(false);
@@ -18047,6 +18078,7 @@
             );
 
             if (shouldOpenCityNow) {
+                setInCitySession(true);
                 setShowCityHubModal(true);
             }
 
@@ -19622,7 +19654,7 @@
                     {showCityHubModal && !combatState && ReactDOM.createPortal(
                         <React.Fragment>
                              <div
-                                onClick={() => { setShowCityHubModal(false); setShowBachecaModal(false); }}
+                                
                                 className="fixed inset-0 w-screen h-[100dvh] z-[38] bg-black/90 flex items-center justify-center px-4 pt-14 pb-20 animate-fade"
                             >
                                 <div
@@ -19691,7 +19723,7 @@
                                                 {character.name} • {character.gold || 0}🪙 • {character.treasures || 0}💎 • {character.food || 0}🍖
                                             </span>
                                             <button
-                                                onClick={() => { setShowCityHubModal(false); setShowBachecaModal(false); }}
+                                                onClick={exitCityToStory}
                                                 className="bg-red-900/95 hover:bg-red-700 border-2 border-red-300 text-white font-black text-xs px-3.5 py-1 rounded-full shadow-[0_2px_12px_rgba(0,0,0,0.95)] pointer-events-auto active:scale-95"
                                             >
                                                 Esci ✖
@@ -19712,6 +19744,11 @@
                                                         {h.status === "dead" ? "💀 " : "🛡️ "}{h.name} ({h.gold || 0}🪙)
                                                     </button>
                                                 ))}
+                                            </div>
+                                        )}
+                                        {eventBanner && (
+                                            <div onClick={() => setEventBanner(null)} className="bg-amber-950/95 border border-amber-400 text-amber-100 text-[10px] font-bold px-3 py-1.5 rounded-xl shadow-lg pointer-events-auto cursor-pointer">
+                                                {eventBanner}
                                             </div>
                                         )}
                                     </div>
@@ -19747,14 +19784,14 @@
                                 {/* 3 MANIFESTI CLICCABILI CALIBRATI SULLA BACHECA */}
                                 {/* MANIFESTO 1: FOSSA */}
                                 <button
-                                    onClick={() => { setShowBachecaModal(false); setShowCityHubModal(false); setShowCabalPitModal(true); }}
+                                    onClick={() => { setBachecaReturnActive(true); setShowBachecaModal(false); setShowCityHubModal(false); setShowCabalPitModal(true); }}
                                     title="Fossa della Cabala (Survival a Ondate)"
                                     style={{ left: "13.5%", top: "35%", width: "24.5%", height: "35.5%" }}
                                     className="absolute z-10 rounded-lg border-2 border-transparent hover:border-red-400 hover:bg-red-500/15 active:bg-red-500/35 transition-all cursor-pointer"
                                 />
                                 {/* MANIFESTO 2: TAGLIE */}
                                 <button
-                                    onClick={() => { setShowBachecaModal(false); setShowCityHubModal(false); setShowBountyModal(true); }}
+                                    onClick={() => { setBachecaReturnActive(true); setShowBachecaModal(false); setShowCityHubModal(false); setShowBountyModal(true); }}
                                     title="Bacheca delle Taglie"
                                     style={{ left: "38.5%", top: "26.5%", width: "26%", height: "44%" }}
                                     className="absolute z-10 rounded-lg border-2 border-transparent hover:border-amber-300 hover:bg-amber-400/15 active:bg-amber-400/35 transition-all cursor-pointer"
@@ -19968,12 +20005,23 @@
                                 </h3>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                     {triadState && (
-                                        <button onClick={() => { setTriadState(null); setTriadOpponent(null); }} className="bg-amber-700 hover:bg-amber-600 text-white text-[11px] font-black px-2.5 py-1 rounded-lg">
+                                        <button
+                                            onClick={() => { setTriadState(null); setTriadOpponent(null); }}
+                                            className="bg-amber-700 hover:bg-amber-600 text-white text-[11px] font-black px-2.5 py-1 rounded-lg"
+                                        >
                                             ⬅ Avversari
                                         </button>
                                     )}
-                                    <button onClick={() => setShowCardGameModal(false)} className="bg-red-900 hover:bg-red-700 text-white text-xs font-black px-2.5 py-1 rounded-lg border border-red-400/60">
-                                        Esci ✖
+                                    <button
+                                        onClick={() => {
+                                            setShowCardGameModal(false);
+                                            setTriadState(null);
+                                            setTriadOpponent(null);
+                                            if (inCitySession && !combatState) setShowMercenaryModal(true);
+                                        }}
+                                        className="bg-red-900 hover:bg-red-700 text-white text-xs font-black px-2.5 py-1 rounded-lg border border-red-400/60"
+                                    >
+                                        {inCitySession ? "⬅ Locanda" : "Esci ✖"}
                                     </button>
                                 </div>
                             </div>
@@ -20184,8 +20232,14 @@
                                 <h3 className="font-rpg-title text-amber-300 font-black text-xs sm:text-base uppercase tracking-wider">
                                     🎲 Dadi dei Planeswalker — Round {orlogState.round}
                                 </h3>
-                                <button onClick={() => setShowOrlogModal(false)} className="bg-red-900 hover:bg-red-700 text-white text-xs font-black px-3 py-1 rounded-lg border border-red-400/60">
-                                    Esci ✖
+                                <button
+                                    onClick={() => {
+                                        setShowOrlogModal(false);
+                                        if (inCitySession && !combatState) setShowKrarkModal(true);
+                                    }}
+                                    className="bg-red-900 hover:bg-red-700 text-white text-xs font-black px-3 py-1 rounded-lg border border-red-400/60"
+                                >
+                                    {inCitySession ? "⬅ Tavolo Krark" : "Esci ✖"}
                                 </button>
                             </div>
 
@@ -20847,7 +20901,8 @@
                                     <h3 className="text-teal-300 font-black text-base uppercase">🍻 La Locanda dei Mercenari (Recluta o Sostituisci un Caduto)</h3>
                                     <p className="text-xs text-gray-300">Forgia il nuovo avventuriero e scegli come convincerlo a entrare nella Compagnia!</p>
                                 </div>
-                                <button onClick={() => { setShowMercenaryModal(false); setPendingMercenaryHero(null); }} className="bg-gray-700 text-white text-xs font-bold px-3 py-1 rounded">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => { setShowMercenaryModal(false); setPendingMercenaryHero(null); })} 
+                                    className="bg-gray-700 text-white text-xs font-bold px-3 py-1 rounded">Chiudi ✖</button>
                             </div>
 
                             <button
@@ -20858,7 +20913,7 @@
                                 <span className="bg-black/25 px-2 py-0.5 rounded-full text-[10px]">Vinci Oro & Timetwister!</span>
                             </button>
                           <button
-                                onClick={() => { setShowMercenaryModal(false); setCookState(null); setShowCookingModal(true); }}
+                                onClick={() => { setCookingReturnTo("mercenary"); setShowMercenaryModal(false); setCookState(null); setShowCookingModal(true); }}
                                 className="w-full bg-gradient-to-r from-orange-700 via-amber-600 to-orange-700 hover:from-orange-600 hover:to-orange-600 text-white font-rpg-title font-black py-2.5 px-4 rounded-xl border border-amber-300 shadow text-xs uppercase tracking-wider flex items-center justify-between active:scale-95"
                             >
                                 <span>👨‍🍳 Gara di Cucina della Locanda (Gyome & Asmorano)</span>
@@ -21081,7 +21136,7 @@
                                 <h3 className="text-orange-400 font-black text-sm uppercase">
                                     ⚒️ Forgia del Fabbro Runico — Potenzia l'Arsenale di {character.name} (+1 / +2 / +3)
                                 </h3>
-                                <button onClick={() => setShowBlacksmithModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => setShowBlacksmithModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
                             <p className="text-xs text-gray-300">
                                 Riforgia i tuoi oggetti equipaggiati con Oro e 1 Pedina Tesoro (💎): ogni grado aggiunge <b>+2 alla Statistica principale e +2 COS</b>, così puoi portare la tua arma preferita fino a fine gioco!
@@ -21243,7 +21298,7 @@
                                 <h3 className="text-amber-400 font-black text-sm uppercase">
                                     🎯 Bacheca delle Taglie della Locanda ({character.name})
                                 </h3>
-                                <button onClick={() => setShowBountyModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => setShowBountyModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
                             {character.honorTitle && (
                                 <p className="text-xs font-black text-emerald-300 bg-emerald-950/60 border border-emerald-500 p-2 rounded-lg text-center">
@@ -21311,7 +21366,7 @@
                                         <p className="text-gray-300 text-[10px] mt-0.5">Pesca creature acquatiche di Magic, Tesori sommersi e ingredienti rari!</p>
                                     </button>
                                     <button
-                                        onClick={() => { setShowCampfireModal(false); setCookState(null); setShowCookingModal(true); }}
+                                        onClick={() => { setCookingReturnTo("campfire"); setShowCampfireModal(false); setCookState(null); setShowCookingModal(true); }}
                                         className="bg-amber-950/85 hover:bg-amber-900 border-2 border-amber-400 p-3 rounded-xl text-left active:scale-95"
                                     >
                                         <p className="text-amber-300 font-black text-xs">👨‍🍳 Gara di Cucina del Bivacco</p>
@@ -23686,7 +23741,7 @@
                                 <h3 className="text-rose-400 font-black text-sm uppercase">
                                     🎰 Il Tavolo d'Azzardo del Pollice di Krark (Oro di {character.name}: {character.gold || 0}🪙)
                                 </h3>
-                                <button onClick={() => setShowKrarkModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => setShowKrarkModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
                             <p className="text-xs text-gray-300">
                                 Grazie al leggendario <b>Pollice di Krark (Krark's Thumb)</b>, quando scommetti lanci <b>due dadi D20 e tieni il migliore</b>! Con 12-18 raddoppi, con 19-20 triplichi + 1 Tesoro 💎!
@@ -23732,7 +23787,7 @@
                                 <h3 className="text-teal-300 font-black text-sm uppercase">
                                     🧪 Laboratorio Alchemico — Distilla 1 Cibo (🍖 Disp: {character.food || 0}) + 1 Mana
                                 </h3>
-                                <button onClick={() => setShowAlchemyModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => setShowAlchemyModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <button onClick={() => brewAlchemyElixir("W")} className="bg-gray-950 hover:bg-yellow-950/50 border border-yellow-500/60 p-2.5 rounded-xl text-left">
@@ -24318,7 +24373,7 @@
                                 <h3 className="text-cyan-300 font-black text-sm uppercase">
                                     💎 Incastonatura Pietre del Potere — Arma di {character.name}: {character.equipped && character.equipped.weapon ? character.equipped.weapon.name : "Nessuna"}
                                 </h3>
-                                <button onClick={() => setShowRunesModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                <button onClick={() => closeCitySubWindow(() => setShowRunesModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                             </div>
                             <p className="text-xs text-gray-300">
                                 Incastona una Runa nella tua arma (Costo: <b>1 Tesoro 💎 + 30 Oro 🪙</b>, max 1 Runa).
@@ -24359,7 +24414,7 @@
                                         <h3 className="text-purple-300 font-black text-sm uppercase">
                                             🗼 Arena della Cabala — Survival & Boss Rush
                                         </h3>
-                                        <button onClick={() => setShowCabalPitModal(false)} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
+                                        <button onClick={() => closeCitySubWindow(() => setShowCabalPitModal(false))} className="text-xs text-gray-300 font-bold">Chiudi ✖</button>
                                     </div>
 
                                     {/* SEZIONE 1: SURVIVAL A ONDATE */}
@@ -24978,7 +25033,12 @@
                                     <h3 className="text-yellow-400 font-black text-base uppercase">⚖️ Bottega del Mercante Planare (Compra & Vendi)</h3>
                                     <p className="text-xs text-gray-300">Commercia per <b>{character.name}</b> ({character.classType || "Standard"} LIV {character.level} • Oro: <b className="text-yellow-300 notranslate">{character.gold || 0} 🪙</b>)</p>
                                 </div>
-                                <button onClick={() => setShowMerchant(false)} className="bg-gray-700 text-white text-xs font-bold px-3 py-1 rounded">Chiudi ✖</button>
+                                <button 
+                                onClick={() => closeCitySubWindow(() => setShowMerchant(false))} 
+                                className="bg-gray-700 text-white text-xs font-bold px-3 py-1 rounded"
+                                >
+                                Chiudi ✖
+                                </button>
                             </div>
 
                             {/* SEZIONE 1: VENDI OGGETTI DALLO ZAINO (CLICCABILI PER VEDERE L'IMMAGINE!) */}
