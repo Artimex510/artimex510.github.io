@@ -7438,7 +7438,8 @@
                 moodStats: Object.assign({}, character.moodStats || {}, {
                     hungryNodes: 0,
                     happyPoints: ((character.moodStats && character.moodStats.happyPoints) || 0) + 1
-                })
+                }),
+                pendingPromise: null
             };
             saveCharState(updated);
             setEventBanner(`🍖 ${character.name} sacrifica una Pedina Cibo e recupera +6 Punti Vita!`);
@@ -10051,7 +10052,8 @@
         };
 
         // ============================================================================
-        // --- INTELLIGENZA PROCEDURALE EROI & LEGAME CON LA GUIDA (ZERO API)       ---
+        // --- INTELLIGENZA PROCEDURALE 2.0: PERSONALITÀ, 12 SCENARI, LITIGI PARTY ---
+        // --- & CITAZIONI SCRYFALL IN ITALIANO (100% BABEL 6 / ZERO API KEY)      ---
         // ============================================================================
         const [guideConfig, setGuideConfig] = useState(() => {
             try {
@@ -10062,6 +10064,52 @@
         });
         const [showGuideSetupModal, setShowGuideSetupModal] = useState(false);
         const [activeGuideDialogue, setActiveGuideDialogue] = useState(null);
+        const [whisperCycle, setWhisperCycle] = useState(0);
+
+        const HERO_PERSONALITIES_DB = {
+            orgoglioso: {
+                id: "orgoglioso", label: "Orgoglioso", icon: "🦁",
+                desc: "Fiero, ambizioso, ama le sfide epiche e odia apparire debole.",
+                openHigh: ["{G}, insieme siamo inarrestabili.", "Sotto il tuo sguardo, {G}, nessun nemico regge il mio passo."],
+                openMid: ["Ascoltami bene, {G}.", "{G}, dimmi dove si trova l'avversario più forte."],
+                openLow: ["Non darmi ordini come a una recluta, {G}.", "Ti seguo ancora solo per orgoglio, {G}."]
+            },
+            sarcastico: {
+                id: "sarcastico", label: "Sarcastico", icon: "😏",
+                desc: "Ironico, pungente, sdrammatizza anche davanti alla morte.",
+                openHigh: ["Devo ammetterlo, {G}: per essere una voce nella mia testa non te la cavi male.", "Ehi {G}, pronti per un'altra brillante follia?"],
+                openMid: ["Dimmi, {G}: oggi moriamo con stile o sopravviviamo per miracolo?", "Allora {G}, che geniale piano hai in serbo?"],
+                openLow: ["Fantastico, {G}. Un'altra giornata agli ordini del peggior stratega del Multiverso.", "Giuro, {G}, se questa è un'altra trappola mi metto in sciopero."]
+            },
+            devoto: {
+                id: "devoto", label: "Devoto", icon: "🕊️",
+                desc: "Leale, protettivo verso i compagni, cerca un senso nobile nel viaggio.",
+                openHigh: ["La tua luce mi guida senza ombra di dubbio, {G}.", "Benedetto sia questo legame, {G}: proteggerò chiunque ci cammini accanto."],
+                openMid: ["Prego che la tua strada sia giusta, {G}.", "{G}, ascolto la tua voce con rispetto."],
+                openLow: ["{G}, il mio cuore vacilla: temo che ci stiamo perdendo nell'oscurità.", "Non riconosco più la bontà nei tuoi ordini, {G}."]
+            },
+            avido: {
+                id: "avido", label: "Avido", icon: "💰",
+                desc: "Pragmatico, fissato con oro, reliquie rare e accordi vantaggiosi.",
+                openHigh: ["Con te al comando, {G}, gli affari vanno a gonfie vele!", "Socio {G}, dimmi dove si nasconde il prossimo forziere."],
+                openMid: ["Spero che questa deviazione paghi bene, {G}.", "{G}, fammi indovinare: altro rischio, ma quanto oro?"],
+                openLow: ["Sto rischiando la pelle gratis per te, {G}, e la cosa non mi piace.", "Senza un vero compenso, {G}, la mia lealtà scricchiola."]
+            },
+            impulsivo: {
+                id: "impulsivo", label: "Impulsivo", icon: "🔥",
+                desc: "Istintivo, impaziente, vuole agire subito e odia aspettare.",
+                openHigh: ["Avanti {G}, sciogli le briglie e lasciami caricare!", "Con te dietro le spalle, {G}, sfonderei anche un muro di acciaio!"],
+                openMid: ["Basta chiacchiere, {G}: dove si mena?", "Mi prudono le mani, {G}! Muoviamoci!"],
+                openLow: ["Mi stai frenando troppo, {G}, e sto perdendo la pazienza!", "Se continui a esitare, {G}, agirò di testa mia!"]
+            },
+            malinconico: {
+                id: "malinconico", label: "Malinconico", icon: "🌙",
+                desc: "Riflessivo, poetico, porta addosso il peso di ogni cicatrice.",
+                openHigh: ["In questo Multiverso crudele, la tua voce è l'unica pace che conosco, {G}.", "Anche nel buio più fitto ti seguo senza paura, {G}."],
+                openMid: ["Quante vite abbiamo già lasciato lungo la via, {G}?", "Il vento qui ha un sapore strano, {G}..."],
+                openLow: ["A volte mi chiedo se ti importi davvero se torno vivo, {G}.", "Sento solo freddo quando mi parli, {G}."]
+            }
+        };
 
         const saveGuideConfig = (nextCfg) => {
             setGuideConfig(nextCfg);
@@ -10074,6 +10122,49 @@
                 return guideConfig.perHero[heroObj.id];
             }
             return guideConfig.globalName || "";
+        };
+
+        const getHeroPersonality = (heroObj) => {
+            const keys = Object.keys(HERO_PERSONALITIES_DB);
+            if (!heroObj) return HERO_PERSONALITIES_DB.orgoglioso;
+            if (heroObj.personalityId && HERO_PERSONALITIES_DB[heroObj.personalityId]) {
+                return HERO_PERSONALITIES_DB[heroObj.personalityId];
+            }
+            const seedStr = String(heroObj.id || heroObj.name || "hero");
+            let hash = 0;
+            for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+            return HERO_PERSONALITIES_DB[keys[Math.abs(hash) % keys.length]];
+        };
+
+        const getGuideStyleProfile = (heroObj) => {
+            const gs = (heroObj && heroObj.guideStyle) ? heroObj.guideStyle : { merciful: 0, ruthless: 0, greedy: 0, tactical: 0 };
+            const entries = [
+                { key: "merciful", label: "Guida Misericordiosa", icon: "🕊️", val: gs.merciful || 0 },
+                { key: "ruthless", label: "Guida Spietata", icon: "🩸", val: gs.ruthless || 0 },
+                { key: "greedy", label: "Guida Calcolatrice", icon: "🪙", val: gs.greedy || 0 },
+                { key: "tactical", label: "Guida Stratega", icon: "♟️", val: gs.tactical || 0 }
+            ];
+            entries.sort((a, b) => b.val - a.val);
+            if (entries[0].val <= 0) return { key: "balanced", label: "Guida Misteriosa", icon: "✨" };
+            return entries[0];
+        };
+
+        const getLastChronicleKill = () => {
+            try {
+                const raw = localStorage.getItem("rpg_chronicle");
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.kills) && parsed.kills.length > 0) {
+                    const lastBoss = parsed.kills.find(k => k && k.isBoss);
+                    return { latest: parsed.kills[0], lastBoss: lastBoss || null, total: parsed.totalBattles || parsed.kills.length };
+                }
+            } catch (e) {}
+            return null;
+        };
+
+        const pickSeeded = (arr, seedNum) => {
+            if (!Array.isArray(arr) || arr.length === 0) return "";
+            return arr[Math.abs(seedNum) % arr.length];
         };
 
         // Chiede automaticamente il nome della Guida la prima volta che entri nella Storia
@@ -10089,79 +10180,638 @@
             }
         }, [character ? character.id : null, rpgView]);
 
+        // MOTORE COMBINATORIO PENSIERI (OLTRE 10.000 COMBINAZIONI VIVE E STABILI)
         const getHeroContextualWhisper = (heroObj) => {
             if (!heroObj) return "";
             const gName = getHeroGuideName(heroObj);
             if (!gName) return "«Sento una presenza nella mia mente... toccami e dimmi il tuo nome, Guida!»";
 
+            const pers = getHeroPersonality(heroObj);
             const mood = (typeof getHeroMoodInfo === "function") ? getHeroMoodInfo(heroObj) : { id: "serene" };
+            const trust = heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50;
             const maxH = getFinalStats(heroObj).maxHP;
             const hpPct = (heroObj.currentHP || 0) / Math.max(1, maxH);
-            const trust = heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50;
-            const mem = heroObj.dialogueMemory || [];
+            const zoneInfo = (typeof getZoneVisualConfig === "function") ? getZoneVisualConfig(heroObj.currentNode) : { regionName: "queste terre" };
+            const chron = getLastChronicleKill();
+            const wpn = heroObj.equipped && heroObj.equipped.weapon ? heroObj.equipped.weapon.name : null;
+            const hasPact = Array.isArray(heroObj.inventory) && heroObj.inventory.some(it => it && it.isDemonicPact);
+            const hasTrauma = Array.isArray(heroObj.inventory) && heroObj.inventory.some(it => it && it.isTrauma);
+            const timePhase = (typeof getWorldTimePhase === "function") ? getWorldTimePhase() : null;
+            const aliveAllies = (party || []).filter(h => h && h.id !== heroObj.id && h.status !== "dead");
 
+            const seedStr = String(heroObj.id) + "_" + String(heroObj.currentNode) + "_" + mood.id + "_" + Math.floor(hpPct * 10) + "_" + whisperCycle;
+            let seed = 0;
+            for (let i = 0; i < seedStr.length; i++) seed = ((seed << 5) - seed) + seedStr.charCodeAt(i);
+            seed = Math.abs(seed);
+
+            // 1. Apertura filtrata per Personalità + Fascia di Fiducia
+            const openPool = trust >= 65 ? pers.openHigh : (trust <= 35 ? pers.openLow : pers.openMid);
+            const opening = pickSeeded(openPool, seed).replace(/\{G\}/g, gName);
+
+            // 2. Osservazione dinamica sul mondo reale della partita
+            const contextFacts = [];
             if ((heroObj.griefNodesLeft || 0) > 0) {
-                return `«${gName}... dimmi che non è stato inutile. Il silenzio di ${heroObj.grievingForName || "chi abbiamo perso"} mi pesa più dell'armatura.»`;
+                contextFacts.push("Il vuoto lasciato da " + (heroObj.grievingForName || "chi abbiamo perso") + " mi stringe ancora la gola.");
+                contextFacts.push("Continuo a voltarmi cercando " + (heroObj.grievingForName || "il nostro compagno") + ", ma c'è solo silenzio.");
+            }
+            if (hasPact) {
+                contextFacts.push("La pergamena del Patto Demoniaco brucia nello zaino: dobbiamo spezzarla prima dell'ultimo rintocco!");
+            }
+            if (hasTrauma) {
+                contextFacts.push("Questa vecchia ferita nello zaino mi rallenta ancora: dovremmo curarla.");
             }
             if (hpPct <= 0.30 && (heroObj.currentHP || 0) > 0) {
-                return `«${gName}, sto barcollando... ho bisogno di riposo o di una cura prima del prossimo assalto!»`;
+                contextFacts.push("Mi reggo in piedi per miracolo con " + heroObj.currentHP + " PV.");
             }
-            if (mood.id === "angry") {
-                return `«Maledizione, ${gName}! Mi fai sempre agire per ultimo... lasciami scatenare per primo stavolta!»`;
+            if (wpn && wpn.indexOf("Base") === -1) {
+                contextFacts.push("Impugnare " + wpn + " mi fa sentire pronto a tutto.");
+                contextFacts.push("La lama di " + wpn + " sembra vibrare nell'aria di " + zoneInfo.regionName.split("—").pop().trim() + ".");
             }
-            if (mood.id === "hungry") {
-                return `«${gName}, non tocco cibo da troppo tempo. Anche un eroe ha bisogno di forze per obbedirti!»`;
+            if (heroObj.mount) {
+                contextFacts.push(heroObj.mount.name + " scalcia impaziente sotto di me: sente odore di battaglia.");
             }
-            if (mood.id === "demotivated") {
-                return `«${gName}... finisco ogni scontro sull'orlo dell'abisso. Sei sicuro che la tua strategia funzioni?»`;
+            if (chron && chron.lastBoss) {
+                contextFacts.push("Ho ancora negli occhi lo scontro con " + chron.lastBoss.monsterName + ".");
             }
-            if (mood.id === "bored") {
-                return `«Sempre marciare e combattere, ${gName}... fermiamoci alla Locanda o a pescare prima che impazzisca!»`;
+            if (timePhase && timePhase.dcMod > 0) {
+                contextFacts.push("Con questa luce inquietante (" + (timePhase.label || "Crepuscolo") + ") i mostri saranno più feroci.");
             }
-            if (mem.indexOf("broken_promise") !== -1 && trust < 40) {
-                return `«Ti ascolto ancora, ${gName}, ma non ho dimenticato la tua ultima promessa non mantenuta.»`;
+            if (aliveAllies.length > 0) {
+                const ally = pickSeeded(aliveAllies, seed + 3);
+                contextFacts.push("Tengo d'occhio " + ally.name + ": se si mette nei guai intervengo subito.");
             }
-            if (mood.id === "radiant" && trust >= 65) {
-                return `«La nostra sintonia è perfetta, ${gName}! Ovunque mi guiderai, non fallirò.»`;
+            if ((heroObj.gold || 0) >= 200) {
+                contextFacts.push("Con " + heroObj.gold + " monete in tasca potremmo svaligiare il Mercante o il Fabbro.");
+            } else if ((heroObj.gold || 0) <= 15) {
+                contextFacts.push("Le mie tasche suonano vuote: ci servono monete al più presto.");
             }
-            return `«Attendo un tuo cenno, ${gName}. Qual è la nostra prossima mossa?»`;
+            if (heroObj.sparkIgnited) {
+                contextFacts.push("La mia Scintilla pulsa forte: sento i Piani chiamarmi.");
+            }
+            if (contextFacts.length === 0) {
+                contextFacts.push("L'aria di " + zoneInfo.regionName.split("—").pop().trim() + " nasconde più segreti di quanto sembri.");
+            }
+            const midFact = pickSeeded(contextFacts, seed + 7);
+
+            // 3. Chiusura legata allo Stato d'Animo attuale
+            const moodClosings = {
+                angry: ["Lasciami colpire per primo stavolta!", "Basta tenermi nelle retrovie!", "Ho bisogno di sfogare questa rabbia!"],
+                hungry: ["Prima però dammi qualcosa da mettere sotto i denti!", "Lo stomaco brontola più forte di un drago!", "Una razione di cibo adesso farebbe miracoli."],
+                demotivated: ["Ma dimmi che stavolta hai un piano più sicuro...", "Non so quanti altri colpi così riuscirò a reggere.", "Dimmi che non stiamo andando al massacro."],
+                bored: ["Fermiamoci alla Locanda o a pescare prima che mi addormenti!", "Serve un po' di svago, non solo marce infinite.", "Una partita alla Triade Planare mi rimetterebbe al mondo!"],
+                radiant: ["Mi sento al massimo della forma!", "Oggi nessuna sfida può spezzarci!", "Sento che la vittoria è già nostra!"],
+                serene: ["Qual è la nostra prossima mossa?", "Toccami se vuoi parlarne con calma.", "Resto pronto al tuo segnale."]
+            };
+            const closing = pickSeeded(moodClosings[mood.id] || moodClosings.serene, seed + 13);
+
+            return `«${opening} ${midFact} ${closing}»`;
         };
 
+        // ARRICCHIMENTO ONLINE GRATUITO: CITAZIONE REALE MTG IN ITALIANO DA SCRYFALL (CON FALLBACK EN)
+        const fetchFreeScryfallFlavorEcho = (heroObj, callback) => {
+            try {
+                const col = (heroObj && heroObj.manaIdentity && heroObj.manaIdentity[0]) ? heroObj.manaIdentity[0] : "W";
+                const validCol = ["W", "U", "B", "R", "G"].indexOf(col) !== -1 ? col : "W";
+                const extractFlavor = (data) => {
+                    if (!data) return null;
+                    let ft = data.flavor_text || "";
+                    if (!ft && Array.isArray(data.card_faces) && data.card_faces[0] && data.card_faces[0].flavor_text) {
+                        ft = data.card_faces[0].flavor_text;
+                    }
+                    if (!ft) return null;
+                    const cardTitle = data.printed_name || data.name || "Antica Pergamena";
+                    return {
+                        quote: String(ft).replace(/\s+/g, " ").trim(),
+                        cardName: cardTitle,
+                        formatted: "«" + String(ft).replace(/\s+/g, " ").trim() + "» — (" + cardTitle + ")"
+                    };
+                };
+
+                fetch("https://api.scryfall.com/cards/random?q=lang%3Ait+has%3Aflavor+c%3A" + validCol)
+                    .then(res => res.ok ? res.json() : null)
+                    .then(data => {
+                        const itRes = extractFlavor(data);
+                        if (itRes && typeof callback === "function") {
+                            callback(itRes);
+                            return;
+                        }
+                        return fetch("https://api.scryfall.com/cards/random?q=has%3Aflavor+c%3A" + validCol)
+                            .then(r2 => r2.ok ? r2.json() : null)
+                            .then(d2 => {
+                                const enRes = extractFlavor(d2);
+                                if (enRes && typeof callback === "function") callback(enRes);
+                            });
+                    })
+                    .catch(() => {});
+            } catch (e) {}
+        };
+
+        // ============================================================================
+        // --- 12 SCENARI DI DIALOGO RAMIFICATI (INCLUSI LITIGI DI PARTY E SCRYFALL) --
+        // ============================================================================
         const GUIDE_DIALOGUE_TREES = {
+            grief_consolation: {
+                id: "grief_consolation",
+                contextLabel: "😢 Elaborazione del Lutto",
+                buildSteps: (hero, gName) => {
+                    const lost = hero.grievingForName || "il nostro compagno";
+                    return {
+                        0: {
+                            speakerLine: `«${gName}... non riesco a togliermi dalla testa il momento in cui ${lost} è caduto. Tu vedi tutto dall'alto: potevi salvarlo, o il destino è davvero così spietato?»`,
+                            options: [
+                                { label: "«Mi dispiace. Ho fatto del mio meglio, e porteremo avanti la sua memoria insieme.»", nextStep: "1_empathy", trustDelta: 10, styleKey: "merciful", tag: "grief_empathy" },
+                                { label: "«Il dolore ci renderà più forti: vendicheremo la sua caduta su ogni Boss.»", nextStep: "1_vengeance", trustDelta: 5, styleKey: "tactical", tag: "grief_vengeance" },
+                                { label: "«Chi muore rallenta la marcia. Asciuga le lacrime e guarda avanti.»", nextStep: "1_cold", trustDelta: -12, styleKey: "ruthless", tag: "grief_cold" }
+                            ]
+                        },
+                        "1_empathy": {
+                            speakerLine: `«Grazie, ${gName}... sentirti ammettere che fa male anche a te mi fa sentire meno solo. Cosa facciamo in suo onore?»`,
+                            options: [
+                                {
+                                    label: "«Teniamo un momento di silenzio al fuoco: il peso del lutto si alleggerirà.»",
+                                    nextStep: "2_end", trustDelta: 8, styleKey: "merciful",
+                                    outcome: { reply: `«Respiro già meglio, ${gName}. ${lost} vivrà nelle nostre azioni.»`, reduceGrief: 2, happyDelta: 3, manaGain: 2, bonusText: "💙 Lutto ridotto di -2 nodi • +3 Morale • +2 Mana!" }
+                                },
+                                {
+                                    label: "«Cerchiamo un modo per riportarlo indietro o reclutare chi onori il suo posto.»",
+                                    nextStep: "2_end", trustDelta: 6, styleKey: "tactical",
+                                    outcome: { reply: `«Questa speranza mi ridà forza, ${gName}. Non mi arrenderò!»`, reduceGrief: 1, fullHeal: true, manaGain: 1, bonusText: "💙 Lutto -1 nodo • 100% PV recuperati • +1 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_vengeance": {
+                            speakerLine: `«Sì... trasformare le lacrime in fuoco. Dimmi solo una cosa, ${gName}: non dimenticheremo chi siamo nel farlo?»`,
+                            options: [
+                                {
+                                    label: "«Mai: la nostra rabbia sarà precisa come una lama, mai cieca.»",
+                                    nextStep: "2_end", trustDelta: 6, styleKey: "tactical",
+                                    outcome: { reply: `«Allora la mia arma è tua, ${gName}. Pagheranno per ${lost}!»`, reduceGrief: 1, happyDelta: 2, goldDelta: 30, manaGain: 2, bonusText: "⚔️ Determinazione Ferrea: Lutto -1 • +30 🪙 • +2 Mana!" }
+                                },
+                                {
+                                    label: "«Bruceremo chiunque ci ostacoli, costi quel che costi.»",
+                                    nextStep: "2_end", trustDelta: -2, styleKey: "ruthless",
+                                    outcome: { reply: `«...Un giuramento oscuro, ${gName}. Ma ora sento solo fuoco nelle vene.»`, reduceGrief: 1, manaGain: 3, bonusText: "🔥 Furia Oscura: Lutto -1 • +3 Mana di tutti i colori!" }
+                                }
+                            ]
+                        },
+                        "1_cold": {
+                            speakerLine: `«Come puoi essere così gelido, ${gName}?! Era uno di noi! Per te siamo solo pedine su una scacchiera?»`,
+                            options: [
+                                {
+                                    label: "«Hai ragione, ho parlato per rabbia. Non voglio perdere anche te.»",
+                                    nextStep: "2_end", trustDelta: 8, styleKey: "merciful",
+                                    outcome: { reply: `«...Almeno hai avuto il coraggio di dirlo, ${gName}. Proviamoci.»`, reduceGrief: 1, happyDelta: 1, bonusText: "🤝 Frattura ricucita • Lutto -1 nodo." }
+                                },
+                                {
+                                    label: "«Sopravvivere richiede sangue freddo. Torna nei ranghi.»",
+                                    nextStep: "2_end", trustDelta: -8, styleKey: "ruthless",
+                                    outcome: { reply: `«Obbedirò, ${gName}. Ma qualcosa tra noi oggi si è spezzato.»`, happyDelta: -2, bonusText: "💔 Fiducia incrinata profondamente." }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            demonic_pact_crisis: {
+                id: "demonic_pact_crisis",
+                contextLabel: "😈 Ombra del Patto Demoniaco",
+                buildSteps: (hero, gName) => ({
+                    0: {
+                        speakerLine: `«${gName}, ogni notte sento il Demone sussurrare dallo zaino. Il potere del Patto scorre nelle mie vene, ma il conto alla rovescia mi terrorizza. Dimmi la verità: hai intenzione di spezzarlo?»`,
+                        options: [
+                            { label: "«Te lo giuro: accumuleremo 80 Oro e 2 Tesori e bruceremo quel contratto.»", nextStep: "1_save", trustDelta: 9, styleKey: "merciful", tag: "pact_promise", setPromise: { type: "care", desc: "Spezzare il Patto o curare l'eroe", nodesLeft: 4 } },
+                            { label: "«Sfrutta quel potere al massimo finché puoi, poi ci penseremo.»", nextStep: "1_use", trustDelta: -4, styleKey: "ruthless", tag: "pact_exploit" }
+                        ]
+                    },
+                    "1_save": {
+                        speakerLine: `«Mi aggrappo alla tua promessa, ${gName}. Spero davvero che il nostro oro basti prima che scocchi l'ultimo rintocco...»`,
+                        options: [
+                            {
+                                label: "«Resta lucido e concentrato: ti terrò d'occhio a ogni passo.»",
+                                nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                outcome: { reply: `«Sento la tua voce più forte di quella del Demone, ${gName}. Resisterò!»`, happyDelta: 3, goldDelta: 35, manaGain: 1, bonusText: "✨ Volontà Salda: +35 🪙 verso il riscatto • +3 Morale • +1 Mana!" }
+                            }
+                        ]
+                    },
+                    "1_use": {
+                        speakerLine: `«Giocare col fuoco dell'Abisso, eh ${gName}? Spero che tu sappia quanto costa la mia anima...»`,
+                        options: [
+                            {
+                                label: "«Il potere richiede coraggio: distruggi i nostri nemici finché il patto arde.»",
+                                nextStep: "2_end", trustDelta: -3, styleKey: "ruthless",
+                                outcome: { reply: `«E sia, ${gName}! Se devo bruciare, porterò i nostri nemici all'inferno con me!»`, happyDelta: 0, manaGain: 3, bonusText: "😈 Energia Abissale: +3 Mana di tutti i colori!" }
+                            }
+                        ]
+                    }
+                })
+            },
+
+            mood_confrontation: {
+                id: "mood_confrontation",
+                contextLabel: "💢 Confronto Diretto sull'Umore",
+                buildSteps: (hero, gName) => {
+                    const mood = (typeof getHeroMoodInfo === "function") ? getHeroMoodInfo(hero) : { id: "serene", label: "Teso" };
+                    const complain = mood.id === "hungry"
+                        ? `«${gName}, basta! È da troppo tempo che non mangio. Ho le vertigini e mi chiedi ancora di combattere?»`
+                        : (mood.id === "angry"
+                            ? `«${gName}, mi lasci sempre per ultimo nei turni! Mi tratti come una riserva inutile e la rabbia mi sta divorando!»`
+                            : (mood.id === "bored"
+                                ? `«${gName}, sto impazzendo! Solo marce e fatica: non facciamo mai una partita alla Locanda o una pesca tranquilla!»`
+                                : `«${gName}... esco da ogni battaglia a pezzi. Mi sento demotivato: pensi davvero che io sia all'altezza?»`));
+                    return {
+                        0: {
+                            speakerLine: complain,
+                            options: [
+                                { label: "«Hai ragione tu. Prendiamoci subito una pausa per rimetterti in sesto.»", nextStep: "1_fix", trustDelta: 9, styleKey: "merciful", tag: "mood_heard" },
+                                { label: "«Tieni duro ancora un po': ti ricompenserò con bottino e gloria.»", nextStep: "1_bribe", trustDelta: 3, styleKey: "greedy", setPromise: { type: "care", desc: "Ricompensare l'eroe", nodesLeft: 3 } },
+                                { label: "«Smettila di lamentarti: non c'è spazio per i deboli in questa campagna.»", nextStep: "1_harsh", trustDelta: -10, styleKey: "ruthless", tag: "mood_ignored" }
+                            ]
+                        },
+                        "1_fix": {
+                            speakerLine: `«Non pensavo mi avresti dato retta subito, ${gName}. Mi basta sapere che mi ascolti davvero.»`,
+                            options: [
+                                {
+                                    label: "«La tua forza è il cuore del gruppo: respira, mangia qualcosa e riparti carico.»",
+                                    nextStep: "2_end", trustDelta: 7, styleKey: "merciful",
+                                    outcome: { reply: `«Ecco la Guida che rispetto, ${gName}! Ora mi sento un'altra persona!»`, resetMoods: true, fullHeal: true, happyDelta: 4, manaGain: 1, bonusText: "😄 Stato Negativo Risolto! 100% PV • Morale +4 • +1 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_bribe": {
+                            speakerLine: `«Parole dolci, ${gName}. Ma questa volta terrò il conto: non dimenticartelo.»`,
+                            options: [
+                                {
+                                    label: "«Parola di Guida: ecco intanto un piccolo anticipo per tenerti alto il morale.»",
+                                    nextStep: "2_end", trustDelta: 4, styleKey: "greedy",
+                                    outcome: { reply: `«Così si ragiona, ${gName}. Vediamo se manterrai la parola!»`, resetMoods: true, happyDelta: 2, goldDelta: 25, bonusText: "🪙 Morale recuperato • +25 🪙 • Promessa registrata!" }
+                                }
+                            ]
+                        },
+                        "1_harsh": {
+                            speakerLine: `«Ho capito tutto, ${gName}. Quando la fortuna ti volterà le spalle, vedremo chi resterà al tuo fianco.»`,
+                            options: [
+                                {
+                                    label: "«Basta così, torniamo in marcia.»",
+                                    nextStep: "2_end", trustDelta: -6, styleKey: "ruthless",
+                                    outcome: { reply: `«Tch...»`, happyDelta: -2, manaGain: 1, bonusText: "⚠️ Tensione alta: Fiducia diminuita (-16 tot.), +1 Mana di rabbia." }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            broken_promise_reckoning: {
+                id: "broken_promise_reckoning",
+                contextLabel: "⚖️ Promessa Non Mantenuta",
+                buildSteps: (hero, gName) => ({
+                    0: {
+                        speakerLine: `«Fermati un secondo, ${gName}. Ricordi quando mi avevi promesso di occuparti di me? Sono passati giorni e non hai fatto nulla. Perché dovrei ancora fidarmi delle tue parole?»`,
+                        options: [
+                            { label: "«Ho sbagliato e ti chiedo scusa sinceramente. Rimedio adesso.»", nextStep: "1_mend", trustDelta: 10, styleKey: "merciful", clearPromise: true },
+                            { label: "«Gli imprevisti del Multiverso cambiano i piani: adattati.»", nextStep: "1_excuse", trustDelta: -8, styleKey: "ruthless", clearPromise: true, tag: "broken_promise" }
+                        ]
+                    },
+                    "1_mend": {
+                        speakerLine: `«Ci vuole fegato ad ammettere un errore, ${gName}. Accetto le scuse... ma dimostramelo coi fatti.»`,
+                        options: [
+                            {
+                                label: "«Promesso: riprendiamo fiato insieme e azzeriamo le tensioni.»",
+                                nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                outcome: { reply: `«D'accordo, ${gName}. Ripartiamo da capo, stavolta sul serio.»`, resetMoods: true, happyDelta: 3, manaGain: 1, bonusText: "🤝 Fiducia ricostruita • Stati negativi azzerati • +1 Mana!" }
+                            }
+                        ]
+                    },
+                    "1_excuse": {
+                        speakerLine: `«Le tue scuse valgono meno di una moneta falsa, ${gName}. D'ora in poi guarderò prima alle mie spalle.»`,
+                        options: [
+                            {
+                                label: "«Fai come preferisci, basta che combatti.»",
+                                nextStep: "2_end", trustDelta: -5, styleKey: "ruthless",
+                                outcome: { reply: `«Non dimenticherò questa lezione, ${gName}.»`, happyDelta: -2, bonusText: "💔 Promessa infranta incisa nella memoria dell'eroe." }
+                            }
+                        ]
+                    }
+                })
+            },
+
+            party_quarrel: {
+                id: "party_quarrel",
+                contextLabel: "⚡ Litigio nella Compagnia (Fai da Giudice!)",
+                buildSteps: (hero, gName, mem, extra) => {
+                    const allyName = (extra && extra.allyName) ? extra.allyName : "il tuo compagno";
+                    const topics = [
+                        {
+                            topic: "la divisione del bottino",
+                            line: `«${gName}, devi intervenire subito! ${allyName} sostiene che chi infligge il colpo finale debba tenersi le reliquie migliori, ma senza il mio supporto saremmo già morti! Chi ha ragione?»`,
+                            optA: `«Ha ragione ${hero.name}: il lavoro di squadra conta più dell'ultimo colpo.»`,
+                            optB: `«Ha ragione ${allyName}: chi chiude lo scontro merita il primo diritto sul bottino.»`,
+                            optC: `«Smettetela entrambi: il bottino è della Compagnia e si divide secondo chi ne ha più bisogno.»`
+                        },
+                        {
+                            topic: "la tattica di combattimento",
+                            line: `«${gName}, dillo tu a ${allyName}! Si lancia sempre a testa bassa senza aspettare il mio segnale, mettendoci tutti in pericolo! Da che parte stai?»`,
+                            optA: `«${hero.name} ha ragione: disciplina e coordinazione prima di tutto.»`,
+                            optB: `«L'istinto di ${allyName} ci ha già salvato la pelle: lasciagli spazio.»`,
+                            optC: `«Siete forti proprio perché vi bilanciate: unite istinto e tattica invece di litigare.»`
+                        }
+                    ];
+                    const tIdx = ((hero.level || 1) + (hero.exp || 0)) % topics.length;
+                    const q = topics[tIdx];
+
+                    return {
+                        0: {
+                            speakerLine: q.line,
+                            options: [
+                                { label: q.optA, nextStep: "1_side_a", trustDelta: 8, allyTrustDelta: -6, bondDelta: -2, styleKey: "tactical", tag: "sided_with_hero" },
+                                { label: q.optB, nextStep: "1_side_b", trustDelta: -6, allyTrustDelta: 8, bondDelta: -2, styleKey: "ruthless", tag: "sided_with_ally" },
+                                { label: q.optC, nextStep: "1_mediate", trustDelta: 6, allyTrustDelta: 6, bondDelta: 6, styleKey: "merciful", tag: "mediated_quarrel" }
+                            ]
+                        },
+                        "1_side_a": {
+                            speakerLine: `«Visto, ${allyName}?! Perfino ${gName} la pensa come me! (${allyName} incrocia le braccia borbottando...)»`,
+                            options: [
+                                {
+                                    label: "«Ora però stringetevi la mano: ci servono nervi saldi.»",
+                                    nextStep: "2_end", trustDelta: 4, allyTrustDelta: 1, bondDelta: 1,
+                                    outcome: { reply: `«Grazie per avermi dato fiducia, ${gName}. Non ti deluderò!»`, happyDelta: 3, manaGain: 2, bonusText: `🔥 ${hero.name} entusiasta (+3 Morale, +2 Mana), ma ${allyName} è leggermente risentito.` }
+                                }
+                            ]
+                        },
+                        "1_side_b": {
+                            speakerLine: `«Davvero dai ragione a ${allyName}, ${gName}?! Speravo mi sostenessi di più... (${allyName} sorride soddisfatto)»`,
+                            options: [
+                                {
+                                    label: "«Non è nulla di personale: la prossima volta toccherà a te guidare la carica.»",
+                                    nextStep: "2_end", trustDelta: 2, allyTrustDelta: 4, bondDelta: 1,
+                                    outcome: { reply: `«Va bene, ${gName}... ma la prossima volta conta su di me!»`, happyDelta: 0, goldDelta: 30, bonusText: `⚡ ${allyName} carico di fiducia! +30 🪙 trovati durante la discussione.` }
+                                }
+                            ]
+                        },
+                        "1_mediate": {
+                            speakerLine: `«(${hero.name} e ${allyName} si guardano, poi scoppiano a ridere) Maledizione ${gName}, riesci sempre a farci sembrare due testardi...»`,
+                            options: [
+                                {
+                                    label: "«Uniti siete invincibili: brindiamo alla Compagnia!»",
+                                    nextStep: "2_end", trustDelta: 5, allyTrustDelta: 5, bondDelta: 5, styleKey: "merciful",
+                                    outcome: { reply: `«Al nostro legame, ${gName}! Promesso: meno litigi e più mostri abbattuti!»`, happyDelta: 3, manaGain: 2, bonusText: `💞 LEGAME +11 tra ${hero.name} e ${allyName}! Fiducia alta con entrambi e +2 Mana!` }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            post_boss_reflection: {
+                id: "post_boss_reflection",
+                contextLabel: "👑 Eco della Vittoria sul Boss",
+                buildSteps: (hero, gName, mem, extra) => {
+                    const bossName = (extra && extra.lastBossName) ? extra.lastBossName : "quel titanico nemico";
+                    return {
+                        0: {
+                            speakerLine: `«${gName}, riesci ancora a credere che abbiamo abbattuto ${bossName}? Ho ancora l'adrenalina nelle mani! Secondo te cosa ci ha fatto vincere davvero?»`,
+                            options: [
+                                { label: "«Il tuo coraggio: quando conta non ti tiri mai indietro.»", nextStep: "1_glory", trustDelta: 8, styleKey: "merciful", tag: "praised_boss_kill" },
+                                { label: "«La nostra strategia fredda: abbiamo sfruttato ogni suo punto debole.»", nextStep: "1_brain", trustDelta: 6, styleKey: "tactical", tag: "tactical_boss_kill" },
+                                { label: "«Solo fortuna: il prossimo Boss sarà molto peggio, non montarti la testa.»", nextStep: "1_humble", trustDelta: -4, styleKey: "ruthless", tag: "humbled_boss_kill" }
+                            ]
+                        },
+                        "1_glory": {
+                            speakerLine: `«Sentirlo dire da te, ${gName}, vale più di dieci trofei! Voglio incidere questa impresa nella storia del Multiverso!»`,
+                            options: [
+                                {
+                                    label: "«E questa è solo l'inizio della tua leggenda.»",
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "merciful",
+                                    outcome: { reply: `«Allora puntiamo ancora più in alto, ${gName}!»`, happyDelta: 4, manaGain: 2, fullHeal: true, bonusText: "🌟 Euforia da Campione: 100% PV • Morale +4 • +2 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_brain": {
+                            speakerLine: `«Mente affilata e mano ferma: ecco perché siamo ancora vivi, ${gName}. Su cosa lavoriamo per il prossimo colosso?»`,
+                            options: [
+                                {
+                                    label: "«Prepariamo riserve di Mana e oro per il Fabbro: mai farsi trovare impreparati.»",
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "tactical",
+                                    outcome: { reply: `«Piano impeccabile, ${gName}. Ecco qualche moneta recuperata dalle rovine dello scontro!»`, happyDelta: 2, goldDelta: 60, manaGain: 1, bonusText: "♟️ Bottino Tattico: +60 🪙 • +1 Mana • +2 Morale!" }
+                                }
+                            ]
+                        },
+                        "1_humble": {
+                            speakerLine: `«Sempre severo, eh ${gName}? Forse hai ragione... rilassarsi adesso sarebbe un errore fatale.»`,
+                            options: [
+                                {
+                                    label: "«Esatto: affila la lama e resta vigile.»",
+                                    nextStep: "2_end", trustDelta: 2, styleKey: "tactical",
+                                    outcome: { reply: `«Non abbasserò la guardia, ${gName}. Promesso.»`, resetAngry: true, manaGain: 2, bonusText: "⚔️ Disciplina Rigorosa: +2 Mana di tutti i colori!" }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            mount_bond_talk: {
+                id: "mount_bond_talk",
+                contextLabel: "🐎 Legame con la Cavalcatura",
+                buildSteps: (hero, gName) => {
+                    const mName = hero.mount ? hero.mount.name : "la mia cavalcatura";
+                    return {
+                        0: {
+                            speakerLine: `«Guarda ${mName}, ${gName}: all'inizio era una creatura selvaggia e indomabile, ora mi riconosce dal respiro. Come dovrei trattarla prima delle prossime battaglie?»`,
+                            options: [
+                                { label: "«Con cura e rispetto: dividete il cibo e sarà fedele fino alla morte.»", nextStep: "1_care", trustDelta: 7, styleKey: "merciful" },
+                                { label: "«Addestrala senza sosta: deve essere una macchina da guerra perfetta.»", nextStep: "1_train", trustDelta: 3, styleKey: "tactical" }
+                            ]
+                        },
+                        "1_care": {
+                            speakerLine: `«(${mName} emette un verso fiero e si avvicina a ${hero.name}) Vedi, ${gName}? Ha capito ogni singola parola!»`,
+                            options: [
+                                {
+                                    label: "«Siete una coppia nata per dominare i cieli e la terra.»",
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "merciful",
+                                    outcome: { reply: `«Grazie, ${gName}! Sento la nostra sintonia in sella crescere di colpo!»`, mountXpGain: 8, happyDelta: 3, bonusText: `🐎 +8 EXP Legame Sella con ${mName} • +3 Morale!` }
+                                }
+                            ]
+                        },
+                        "1_train": {
+                            speakerLine: `«Duro ma efficace, ${gName}. ${mName} adora la competizione e non si tira mai indietro.»`,
+                            options: [
+                                {
+                                    label: "«Provate una carica a vuoto: voglio vedere scintille!»",
+                                    nextStep: "2_end", trustDelta: 4, styleKey: "tactical",
+                                    outcome: { reply: `«Che scatto, ${gName}! I nemici non ci vedranno nemmeno arrivare!»`, mountXpGain: 10, manaGain: 1, bonusText: `⚡ +10 EXP Legame Sella con ${mName} • +1 Mana!` }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            mtg_quote_philosophy: {
+                id: "mtg_quote_philosophy",
+                contextLabel: "📜 Filosofia del Multiverso (Scryfall Live)",
+                buildSteps: (hero, gName) => ({
+                    0: {
+                        speakerLine: `«${gName}, stavo rileggendo un'antica iscrizione del Multiverso (la vedi qui sopra nell'Eco di Magic). Tu che conosci tanti mondi: credi che quelle parole siano vere?»`,
+                        options: [
+                            { label: "«Sì: il potere e la saggezza nascono proprio da quella verità.»", nextStep: "1_agree", trustDelta: 6, styleKey: "tactical", tag: "philo_agree" },
+                            { label: "«Sono solo belle parole: la realtà si scrive col ferro e col coraggio.»", nextStep: "1_reject", trustDelta: 5, styleKey: "ruthless", tag: "philo_action" },
+                            { label: "«Ogni verità cambia a seconda di chi la protegge: conta solo ciò che scegliamo noi.»", nextStep: "1_free", trustDelta: 8, styleKey: "merciful", tag: "philo_free" }
+                        ]
+                    },
+                    "1_agree": {
+                        speakerLine: `«Mi affascina il modo in cui vedi le cose, ${gName}. Rifletterci mi ha schiarito la mente e risvegliato il Mana.»`,
+                        options: [
+                            {
+                                label: "«Custodisci questo pensiero per il prossimo scontro.»",
+                                nextStep: "2_end", trustDelta: 4, styleKey: "tactical",
+                                outcome: { reply: `«Lo farò, ${gName}. La conoscenza è un'arma affilatissima.»`, happyDelta: 2, manaGain: 2, bonusText: "🔮 Mente Illuminata: +2 Mana di tutti i colori • +2 Morale!" }
+                            }
+                        ]
+                    },
+                    "1_reject": {
+                        speakerLine: `«Ah! Finalmente qualcuno che preferisce i fatti alle poesie, ${gName}! I saggi scrivono libri, noi scriviamo la storia!»`,
+                        options: [
+                            {
+                                label: "«Esatto: meno chiacchiere e più vittorie!»",
+                                nextStep: "2_end", trustDelta: 4, styleKey: "ruthless",
+                                outcome: { reply: `«Mi hai acceso il sangue, ${gName}! Avanti tutta!»`, happyDelta: 3, goldDelta: 40, bonusText: "⚔️ Spirito Pragmatico: +40 🪙 • +3 Morale!" }
+                            }
+                        ]
+                    },
+                    "1_free": {
+                        speakerLine: `«Che risposta profonda, ${gName}... Forse il vero segreto della Scintilla è proprio scegliere il proprio destino.»`,
+                        options: [
+                            {
+                                label: "«E il nostro destino lo decidiamo insieme, passo dopo passo.»",
+                                nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                outcome: { reply: `«Non avrei potuto desiderare una Guida migliore, ${gName}.»`, happyDelta: 3, fullHeal: true, manaGain: 1, bonusText: "✨ Armonia Perfetta: 100% PV • +3 Morale • +1 Mana!" }
+                            }
+                        ]
+                    }
+                })
+            },
+
+            race_class_lore: {
+                id: "race_class_lore",
+                contextLabel: "🧬 Orgoglio di Razza & Classe",
+                buildSteps: (hero, gName) => {
+                    const rName = hero.race || "Viandante";
+                    const cName = hero.classType || "Avventuriero";
+                    const mainCol = (hero.manaIdentity && hero.manaIdentity[0]) ? hero.manaIdentity[0] : "W";
+                    const colorNote = {
+                        W: "la luce dell'Ordine (☀️)", U: "i segreti della Mente (💧)",
+                        B: "il prezzo dell'Ambizione (💀)", R: "la fiamma della Libertà (🔥)", G: "la legge della Natura (🌳)"
+                    }[mainCol] || "il flusso del Mana";
+
+                    return {
+                        0: {
+                            speakerLine: `«${gName}, da quando sono diventato un ${rName} ${cName} guidato da ${colorNote}, molti mi guardano con sospetto o timore. Tu perché hai scelto proprio me per questa avventura?»`,
+                            options: [
+                                { label: `«Perché un ${rName} ${cName} ha un talento unico che nessun altro possiede.»`, nextStep: "1_pride", trustDelta: 9, styleKey: "merciful" },
+                                { label: `«Perché ${colorNote} era esattamente ciò che mancava alla mia strategia.»`, nextStep: "1_strat", trustDelta: 5, styleKey: "tactical" },
+                                { label: "«È stato il destino — o forse puro caso. Sta a te dimostrare quanto vali.»", nextStep: "1_prove", trustDelta: 1, styleKey: "ruthless" }
+                            ]
+                        },
+                        "1_pride": {
+                            speakerLine: `«Non me lo aveva mai detto nessuno così apertamente, ${gName}. Onorerò il sangue della mia stirpe fino alla fine!»`,
+                            options: [
+                                {
+                                    label: "«Fanne la tua bandiera in ogni Piano che visiteremo.»",
+                                    nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                    outcome: { reply: `«Lo giuro, ${gName}! Mi sento rinato!»`, happyDelta: 4, fullHeal: true, manaGain: 1, bonusText: "🌟 Orgoglio Risvegliato: 100% PV • +4 Morale • +1 Mana!" }
+                                }
+                            ]
+                        },
+                        "1_strat": {
+                            speakerLine: `«Un incastro perfetto di potere e metodo. Mi piace lavorare con una mente lucida come la tua, ${gName}.»`,
+                            options: [
+                                {
+                                    label: "«Coltiva il tuo Mana: ci servirà al massimo della potenza.»",
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "tactical",
+                                    outcome: { reply: `«Ho già incanalato nuova energia nelle mie riserve, ${gName}!»`, happyDelta: 2, manaGain: 2, bonusText: "🔮 Risonanza di Classe: +2 Mana di tutti i colori!" }
+                                }
+                            ]
+                        },
+                        "1_prove": {
+                            speakerLine: `«Sfida accettata, ${gName}! Ti farò rimangiare la parola "caso" a suon di vittorie!»`,
+                            options: [
+                                {
+                                    label: "«Mostramelo sul campo: stupiscimi.»",
+                                    nextStep: "2_end", trustDelta: 4, styleKey: "tactical",
+                                    outcome: { reply: `«Stai a guardare, ${gName}!»`, happyDelta: 2, goldDelta: 45, bonusText: "🔥 Voglia di Riscatto: +45 🪙 • +2 Morale!" }
+                                }
+                            ]
+                        }
+                    };
+                }
+            },
+
+            spark_destiny: {
+                id: "spark_destiny",
+                contextLabel: "🌌 Il Peso della Scintilla",
+                buildSteps: (hero, gName) => ({
+                    0: {
+                        speakerLine: `«${gName}, più diventiamo potenti (Livello ${hero.level || 1}), più sento il Multiverso tremare sotto i nostri piedi. Quando tutta questa guerra finirà, cosa ne sarà di noi?»`,
+                        options: [
+                            { label: "«Esploreremo nuovi Piani liberi: nessuna minaccia ci fermerà mai.»", nextStep: "1_explore", trustDelta: 8, styleKey: "merciful" },
+                            { label: "«Diventeremo leggende temute persino dagli Antichi Draghi.»", nextStep: "1_power", trustDelta: 6, styleKey: "ruthless" }
+                        ]
+                    },
+                    "1_explore": {
+                        speakerLine: `«Un orizzonte senza fine, ${gName}... è il sogno più bello che un eroe possa fare.»`,
+                        options: [
+                            {
+                                label: "«Teniamo viva questa Scintilla: il meglio deve ancora venire.»",
+                                nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                outcome: { reply: `«Con te al mio fianco, ${gName}, nessun Piano è troppo lontano!»`, happyDelta: 4, manaGain: 2, bonusText: "🌌 Scintilla Radiosa: +4 Morale • +2 Mana!" }
+                            }
+                        ]
+                    },
+                    "1_power": {
+                        speakerLine: `«Il Multiverso imparerà a pronunciare il mio nome — e il tuo, ${gName} — con timore reverenziale!»`,
+                        options: [
+                            {
+                                label: "«Raccogliamo potere, reliquie e tesori degni di un impero.»",
+                                nextStep: "2_end", trustDelta: 5, styleKey: "greedy",
+                                outcome: { reply: `«Nessuno oserà sbarrarci la strada, ${gName}!»`, happyDelta: 3, goldDelta: 80, bonusText: "👑 Ambizione Planare: +80 🪙 • +3 Morale!" }
+                            }
+                        ]
+                    }
+                })
+            },
+
             bivacco_fire: {
                 id: "bivacco_fire",
                 contextLabel: "🔥 Veglia al Bivacco",
                 buildSteps: (hero, gName, mem) => {
                     const trust = hero.guideTrust !== undefined ? hero.guideTrust : 50;
-                    const wasRuthless = mem.indexOf("path_ruthless") !== -1;
-                    const brokePromise = mem.indexOf("broken_promise") !== -1;
-
+                    const style = getGuideStyleProfile(hero);
                     return {
                         0: {
-                            speakerLine: brokePromise
-                                ? `«${gName}... siamo di nuovo davanti al fuoco. L'ultima volta mi avevi fatto una promessa che poi hai ignorato. Perché dovrei fidarmi ancora della tua voce?»`
-                                : (trust >= 65
-                                    ? `«${gName}, mentre il fuoco scoppietta mi chiedevo una cosa: tu vedi questo mondo dall'alto come un dio. Cosa rappresento davvero per te: uno strumento per vincere o un compagno di viaggio?»`
-                                    : `«Senti, ${gName}... sento la tua volontà spingermi da quando è iniziato questo viaggio. Dimmi la verità: dove mi stai portando?»`),
+                            speakerLine: trust >= 65
+                                ? `«${gName}, davanti al fuoco riflettevo sul tuo modo di guidarci (${style.label}). Cosa rappresento davvero per te: uno strumento per vincere o un compagno di viaggio?»`
+                                : `«Senti, ${gName}... sento la tua volontà spingermi da quando è iniziato questo viaggio. Dimmi la verità: dove mi stai portando?»`,
                             options: [
-                                { label: "«Sei il mio campione: insieme scriveremo una leggenda.»", nextStep: "1_valor", trustDelta: 8, tag: "path_valor" },
-                                { label: "«Siamo alleati: io ti guido, tu sopravvivi e diventi più forte.»", nextStep: "1_pragmatic", trustDelta: 4, tag: "path_pragmatic" },
-                                { label: "«Non fare domande: esegui i miei ordini e basta.»", nextStep: "1_ruthless", trustDelta: -10, tag: "path_ruthless" }
+                                { label: "«Sei il mio campione: insieme scriveremo una leggenda.»", nextStep: "1_valor", trustDelta: 8, styleKey: "merciful", tag: "path_valor" },
+                                { label: "«Siamo alleati: io ti guido, tu sopravvivi e diventi più forte.»", nextStep: "1_pragmatic", trustDelta: 4, styleKey: "tactical", tag: "path_pragmatic" },
+                                { label: "«Non fare domande: esegui i miei ordini e basta.»", nextStep: "1_ruthless", trustDelta: -10, styleKey: "ruthless", tag: "path_ruthless" }
                             ]
                         },
                         "1_valor": {
-                            speakerLine: wasRuthless
+                            speakerLine: mem.indexOf("path_ruthless") !== -1
                                 ? `«Parole nobili, ${gName}... ma in passato mi hai spinto a essere spietato. Manterrai davvero questo onore quando conterà?»`
                                 : `«Mi piace sentirtelo dire, ${gName}. Quando arriverà lo scontro più duro, cosa devo mettere al primo posto?»`,
                             options: [
                                 {
                                     label: "«Proteggi i tuoi compagni a ogni costo, anche prima della vittoria.»",
-                                    nextStep: "2_end", trustDelta: 8, tag: "vow_protector",
-                                    outcome: { reply: `«Lo giuro sulla mia Scintilla, ${gName}. Nessuno cadrà finché avrò fiato!»`, happyDelta: 3, goldDelta: 0, manaGain: 2, bonusText: "😄 Morale +3 • +2 Mana di tutti i colori!" }
+                                    nextStep: "2_end", trustDelta: 8, styleKey: "merciful", tag: "vow_protector",
+                                    outcome: { reply: `«Lo giuro sulla mia Scintilla, ${gName}. Nessuno cadrà finché avrò fiato!»`, happyDelta: 3, manaGain: 2, bonusText: "😄 Morale +3 • +2 Mana di tutti i colori!" }
                                 },
                                 {
                                     label: "«Colpisci senza esitare: solo i più forti sopravvivono nel Multiverso.»",
-                                    nextStep: "2_end", trustDelta: 2, tag: "vow_power",
+                                    nextStep: "2_end", trustDelta: 2, styleKey: "tactical", tag: "vow_power",
                                     outcome: { reply: `«Capisco, ${gName}. Affilerò sia la lama che l'istinto: nessuna pietà!»`, happyDelta: 1, goldDelta: 35, manaGain: 1, bonusText: "⚔️ Determinazione feroce • +35 🪙 • +1 Mana!" }
                                 }
                             ]
@@ -10171,13 +10821,13 @@
                             options: [
                                 {
                                     label: "«Accumula oro, tesori e risorse: ci servirà il miglior equipaggiamento.»",
-                                    nextStep: "2_end", trustDelta: 5, tag: "vow_greed",
-                                    outcome: { reply: `«Affare fatto, ${gName}. Terrò gli occhi aperti su ogni forziere nascosto!»`, happyDelta: 2, goldDelta: 75, manaGain: 0, bonusText: "🪙 Fiuto per il Bottino: +75 Monete d'Oro subito!" }
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "greedy", tag: "vow_greed",
+                                    outcome: { reply: `«Affare fatto, ${gName}. Terrò gli occhi aperti su ogni forziere nascosto!»`, happyDelta: 2, goldDelta: 75, bonusText: "🪙 Fiuto per il Bottino: +75 Monete d'Oro subito!" }
                                 },
                                 {
                                     label: "«Cura la tua salute e il tuo spirito: voglio te al massimo della forma.»",
-                                    nextStep: "2_end", trustDelta: 7, tag: "vow_balance",
-                                    outcome: { reply: `«Apprezzo che tu ti preoccupi della mia pelle, ${gName}. Mi sento già rigenerato!»`, happyDelta: 3, goldDelta: 0, manaGain: 2, fullHeal: true, bonusText: "💚 Riposo Perfetto: 100% PV, Fame e Noia azzerate, +2 Mana!" }
+                                    nextStep: "2_end", trustDelta: 7, styleKey: "merciful", tag: "vow_balance",
+                                    outcome: { reply: `«Apprezzo che tu ti preoccupi della mia pelle, ${gName}. Mi sento già rigenerato!»`, resetMoods: true, happyDelta: 3, manaGain: 2, fullHeal: true, bonusText: "💚 Riposo Perfetto: 100% PV, Fame e Noia azzerate, +2 Mana!" }
                                 }
                             ]
                         },
@@ -10186,12 +10836,12 @@
                             options: [
                                 {
                                     label: "«Hai ragione, ho esagerato. Riposati, domani avremo bisogno l'uno dell'altro.»",
-                                    nextStep: "2_end", trustDelta: 9, tag: "apologized_guide",
-                                    outcome: { reply: `«...Non mi aspettavo delle scuse da una Guida, ${gName}. D'accordo, mettiamoci una pietra sopra.»`, happyDelta: 2, goldDelta: 0, manaGain: 1, bonusText: "🤝 Tensione sciolta: Fiducia recuperata e +1 Mana!" }
+                                    nextStep: "2_end", trustDelta: 9, styleKey: "merciful", tag: "apologized_guide",
+                                    outcome: { reply: `«...Non mi aspettavo delle scuse da una Guida, ${gName}. D'accordo, mettiamoci una pietra sopra.»`, happyDelta: 2, manaGain: 1, bonusText: "🤝 Tensione sciolta: Fiducia recuperata e +1 Mana!" }
                                 },
                                 {
                                     label: "«Pretendo risultati. Tieni questa paga e non lamentarti più.» (-40 🪙)",
-                                    nextStep: "2_end", trustDelta: -6, tag: "mercenary_pact",
+                                    nextStep: "2_end", trustDelta: -6, styleKey: "greedy", tag: "mercenary_pact",
                                     outcome: { reply: `«Oro freddo per un patto freddo, ${gName}. Farò il mio lavoro, nulla di più.»`, happyDelta: -1, goldDelta: -40, manaGain: 2, bonusText: "🥶 Rapporto Mercenario: -40 🪙, +2 Mana ma morale freddo." }
                                 }
                             ]
@@ -10199,6 +10849,7 @@
                     };
                 }
             },
+
             city_crossroads: {
                 id: "city_crossroads",
                 contextLabel: "🏙️ Sosta in Città",
@@ -10213,9 +10864,9 @@
                                     ? `«${gName}, finalmente mura sicure. Hai mantenuto la parola di proteggere il gruppo. Come impieghiamo questa sosta?»`
                                     : `«${gName}, le strade pullulano di locande, botteghe e voci. Cosa dovremmo fare prima di ripartire?»`),
                             options: [
-                                { label: "«Concediamoci una serata alla Locanda: ci serve morale alto.»", nextStep: "1_tavern", trustDelta: 7, tag: "city_tavern" },
-                                { label: "«Rinforziamo le difese e studiamo i punti deboli dei prossimi nemici.»", nextStep: "1_tactics", trustDelta: 5, tag: "city_tactics" },
-                                { label: "«Non perdiamo tempo: raccogliamo taglie e ripartiamo subito a caccia.»", nextStep: "1_hunt", trustDelta: -3, tag: "city_hunt" }
+                                { label: "«Concediamoci una serata alla Locanda: ci serve morale alto.»", nextStep: "1_tavern", trustDelta: 7, styleKey: "merciful", tag: "city_tavern" },
+                                { label: "«Rinforziamo le difese e studiamo i punti deboli dei prossimi nemici.»", nextStep: "1_tactics", trustDelta: 5, styleKey: "tactical", tag: "city_tactics" },
+                                { label: "«Non perdiamo tempo: raccogliamo taglie e ripartiamo subito a caccia.»", nextStep: "1_hunt", trustDelta: -3, styleKey: "ruthless", tag: "city_hunt" }
                             ]
                         },
                         "1_tavern": {
@@ -10223,12 +10874,12 @@
                             options: [
                                 {
                                     label: "«A te e alla tua forza: senza di te saremmo già caduti.»",
-                                    nextStep: "2_end", trustDelta: 8, tag: "toast_hero",
-                                    outcome: { reply: `«Al nostro legame allora, ${gName}! Mi sento pronto ad affrontare dieci draghi!»`, happyDelta: 4, goldDelta: 0, manaGain: 2, fullHeal: true, bonusText: "🍻 Spirito Radioso! Noia e Fame azzerate, 100% PV e +2 Mana!" }
+                                    nextStep: "2_end", trustDelta: 8, styleKey: "merciful", tag: "toast_hero",
+                                    outcome: { reply: `«Al nostro legame allora, ${gName}! Mi sento pronto ad affrontare dieci draghi!»`, resetMoods: true, happyDelta: 4, manaGain: 2, fullHeal: true, bonusText: "🍻 Spirito Radioso! Noia e Fame azzerate, 100% PV e +2 Mana!" }
                                 },
                                 {
                                     label: "«A tutta la Compagnia: uniti nessuno può spezzarci.»",
-                                    nextStep: "2_end", trustDelta: 6, tag: "toast_party",
+                                    nextStep: "2_end", trustDelta: 6, styleKey: "merciful", tag: "toast_party",
                                     outcome: { reply: `«Hai ragione, ${gName}. Questa squadra è diventata una vera famiglia!»`, happyDelta: 3, goldDelta: 25, manaGain: 1, bonusText: "💞 Coesione di Squadra: +3 Morale, +25 🪙 e +1 Mana!" }
                                 }
                             ]
@@ -10238,13 +10889,13 @@
                             options: [
                                 {
                                     label: "«Velocità e precisione: colpisci per primo prima che reagiscano.»",
-                                    nextStep: "2_end", trustDelta: 5, tag: "focus_speed",
-                                    outcome: { reply: `«Ricevuto, ${gName}. Nessuno mi coglierà più impreparato!»`, happyDelta: 2, goldDelta: 0, manaGain: 2, resetAngry: true, bonusText: "⚡ Riflessi Pronti: Rabbia azzerata, +2 Morale e +2 Mana!" }
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "tactical", tag: "focus_speed",
+                                    outcome: { reply: `«Ricevuto, ${gName}. Nessuno mi coglierà più impreparato!»`, happyDelta: 2, manaGain: 2, resetAngry: true, bonusText: "⚡ Riflessi Pronti: Rabbia azzerata, +2 Morale e +2 Mana!" }
                                 },
                                 {
                                     label: "«Resistenza e disciplina: incassa i colpi e logora il nemico.»",
-                                    nextStep: "2_end", trustDelta: 5, tag: "focus_guard",
-                                    outcome: { reply: `«Sarò uno scudo incrollabile sotto la tua guida, ${gName}.»`, happyDelta: 2, goldDelta: 0, manaGain: 1, fullHeal: true, bonusText: "🛡️ Guardia Salda: 100% PV recuperati e +2 Morale!" }
+                                    nextStep: "2_end", trustDelta: 5, styleKey: "tactical", tag: "focus_guard",
+                                    outcome: { reply: `«Sarò uno scudo incrollabile sotto la tua guida, ${gName}.»`, happyDelta: 2, manaGain: 1, fullHeal: true, bonusText: "🛡️ Guardia Salda: 100% PV recuperati e +2 Morale!" }
                                 }
                             ]
                         },
@@ -10253,13 +10904,13 @@
                             options: [
                                 {
                                     label: "«Fidati di me: ci aspettano ricompense enormi fuori da queste mura.»",
-                                    nextStep: "2_end", trustDelta: 3, tag: "promised_glory",
+                                    nextStep: "2_end", trustDelta: 3, styleKey: "greedy", tag: "promised_glory", setPromise: { type: "care", desc: "Portare bottino e gloria", nodesLeft: 3 },
                                     outcome: { reply: `«Me lo ricorderò, ${gName}. Non deludermi sul campo di battaglia!»`, happyDelta: 1, goldDelta: 50, manaGain: 1, bonusText: "🔥 Scommessa della Guida: +50 🪙 e +1 Mana!" }
                                 },
                                 {
                                     label: "«Il riposo è per i deboli. Muoviamoci.»",
-                                    nextStep: "2_end", trustDelta: -7, tag: "broken_promise",
-                                    outcome: { reply: `«...Va bene, ${gName}. Ma prima o poi anche la corda più tesa si spezza.»`, happyDelta: -2, goldDelta: 0, manaGain: 0, bonusText: "⚠️ Risentimento registrato nella memoria dell'eroe." }
+                                    nextStep: "2_end", trustDelta: -7, styleKey: "ruthless", tag: "broken_promise",
+                                    outcome: { reply: `«...Va bene, ${gName}. Ma prima o poi anche la corda più tesa si spezza.»`, happyDelta: -2, bonusText: "⚠️ Risentimento registrato nella memoria dell'eroe." }
                                 }
                             ]
                         }
@@ -10268,24 +10919,43 @@
             }
         };
 
-        // ARRICCHIMENTO ONLINE GRATUITO (SENZA API KEY): FLAVOR TEXT REALE DA SCRYFALL
-        const fetchFreeScryfallFlavorEcho = (heroObj, callback) => {
-            try {
-                const col = (heroObj && heroObj.manaIdentity && heroObj.manaIdentity[0]) ? heroObj.manaIdentity[0] : "W";
-                const validCol = ["W", "U", "B", "R", "G"].indexOf(col) !== -1 ? col : "W";
-                fetch("https://api.scryfall.com/cards/random?q=c%3A" + validCol + "+has%3Aflavor")
-                    .then(res => res.ok ? res.json() : null)
-                    .then(data => {
-                        if (data && data.flavor_text && typeof callback === "function") {
-                            const cleanQuote = String(data.flavor_text).replace(/\s+/g, " ").trim();
-                            callback("«" + cleanQuote + "» — (" + data.name + ")");
-                        }
-                    })
-                    .catch(() => {});
-            } catch (e) {}
+        const pickBestDialogueScenario = (contextType, heroObj, excludeId) => {
+            const recent = Array.isArray(heroObj.lastDialogueIds) ? heroObj.lastDialogueIds : [];
+            const mood = (typeof getHeroMoodInfo === "function") ? getHeroMoodInfo(heroObj) : { id: "serene" };
+            const hasPact = Array.isArray(heroObj.inventory) && heroObj.inventory.some(it => it && it.isDemonicPact);
+            const chron = getLastChronicleKill();
+            const aliveAllies = (party || []).filter(h => h && h.id !== heroObj.id && h.status !== "dead");
+
+            // 1. Priorità alta (eventi emotivi urgenti, se non appena fatti)
+            if ((heroObj.griefNodesLeft || 0) > 0 && excludeId !== "grief_consolation" && recent[0] !== "grief_consolation") {
+                return "grief_consolation";
+            }
+            if (heroObj.pendingPromise && heroObj.pendingPromise.nodesLeft <= 0 && excludeId !== "broken_promise_reckoning") {
+                return "broken_promise_reckoning";
+            }
+            if (hasPact && excludeId !== "demonic_pact_crisis" && recent[0] !== "demonic_pact_crisis") {
+                return "demonic_pact_crisis";
+            }
+            if (["hungry", "angry", "demotivated", "bored"].indexOf(mood.id) !== -1 && excludeId !== "mood_confrontation" && recent[0] !== "mood_confrontation") {
+                return "mood_confrontation";
+            }
+
+            // 2. Pool dinamico di tutti gli scenari coerenti con la partita attuale
+            const pool = [contextType === "city" ? "city_crossroads" : "bivacco_fire", "mtg_quote_philosophy", "race_class_lore"];
+            if (aliveAllies.length > 0) pool.push("party_quarrel");
+            if (chron && chron.lastBoss) pool.push("post_boss_reflection");
+            if (heroObj.mount) pool.push("mount_bond_talk");
+            if (heroObj.sparkIgnited || (heroObj.level || 1) >= 5) pool.push("spark_destiny");
+            if (contextType !== "city") pool.push("city_crossroads");
+            else pool.push("bivacco_fire");
+
+            const fresh = pool.filter(id => id !== excludeId && recent.indexOf(id) === -1);
+            const candidates = fresh.length > 0 ? fresh : pool.filter(id => id !== excludeId);
+            const finalPool = candidates.length > 0 ? candidates : pool;
+            return finalPool[Math.floor(Math.random() * finalPool.length)];
         };
 
-        const openGuideConversation = (contextType, targetHero) => {
+        const openGuideConversation = (contextType, targetHero, forceExcludeId) => {
             const h = targetHero || character;
             if (!h || combatState) return;
             const gName = getHeroGuideName(h);
@@ -10293,29 +10963,43 @@
                 setShowGuideSetupModal(true);
                 return;
             }
-            const treeId = contextType === "city" ? "city_crossroads" : "bivacco_fire";
-            const treeDef = GUIDE_DIALOGUE_TREES[treeId];
+            const treeId = pickBestDialogueScenario(contextType || "bivacco", h, forceExcludeId || null);
+            const treeDef = GUIDE_DIALOGUE_TREES[treeId] || GUIDE_DIALOGUE_TREES.bivacco_fire;
             const mem = Array.isArray(h.dialogueMemory) ? h.dialogueMemory : [];
-            const steps = treeDef.buildSteps(h, gName, mem);
+            const aliveAllies = (party || []).filter(p => p && p.id !== h.id && p.status !== "dead");
+            const pickedAlly = aliveAllies.length > 0 ? aliveAllies[Math.floor(Math.random() * aliveAllies.length)] : null;
+            const chron = getLastChronicleKill();
+
+            const extraCtx = {
+                allyId: pickedAlly ? pickedAlly.id : null,
+                allyName: pickedAlly ? pickedAlly.name : null,
+                lastBossName: (chron && chron.lastBoss) ? chron.lastBoss.monsterName : null
+            };
+            const steps = treeDef.buildSteps(h, gName, mem, extraCtx);
 
             setActiveGuideDialogue({
                 heroId: h.id,
-                treeId: treeId,
+                contextType: contextType || "bivacco",
+                treeId: treeDef.id,
+                allyId: extraCtx.allyId,
+                allyName: extraCtx.allyName,
                 stepKey: 0,
                 stepsMap: steps,
                 transcript: [],
                 scryfallEcho: ""
             });
 
-            fetchFreeScryfallFlavorEcho(h, (quoteText) => {
-                setActiveGuideDialogue(prev => prev && prev.heroId === h.id ? Object.assign({}, prev, { scryfallEcho: quoteText }) : prev);
+            fetchFreeScryfallFlavorEcho(h, (quoteObj) => {
+                setActiveGuideDialogue(prev => prev && prev.heroId === h.id ? Object.assign({}, prev, { scryfallEcho: quoteObj.formatted }) : prev);
             });
         };
 
         const chooseGuideDialogueOption = (opt) => {
             if (!activeGuideDialogue || !opt) return;
-            const targetH = (party || []).find(p => p && p.id === activeGuideDialogue.heroId) || character;
+            const currentParty = (party && party.length > 0) ? party : [character];
+            const targetH = currentParty.find(p => p && p.id === activeGuideDialogue.heroId) || character;
             if (!targetH) return;
+
             const curNode = activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey];
             const newTranscript = activeGuideDialogue.transcript.concat([
                 { who: targetH.name, text: curNode.speakerLine },
@@ -10323,31 +11007,89 @@
             ]);
 
             let nextHero = Object.assign({}, targetH);
+            if (!nextHero.personalityId) nextHero.personalityId = getHeroPersonality(nextHero).id;
             nextHero.guideTrust = Math.max(0, Math.min(100, (nextHero.guideTrust !== undefined ? nextHero.guideTrust : 50) + (opt.trustDelta || 0)));
+
+            if (opt.styleKey) {
+                const gs = Object.assign({ merciful: 0, ruthless: 0, greedy: 0, tactical: 0 }, nextHero.guideStyle || {});
+                gs[opt.styleKey] = (gs[opt.styleKey] || 0) + 1;
+                nextHero.guideStyle = gs;
+            }
             if (opt.tag) {
                 const mem = Array.isArray(nextHero.dialogueMemory) ? nextHero.dialogueMemory.slice() : [];
                 if (mem.indexOf(opt.tag) === -1) mem.push(opt.tag);
-                nextHero.dialogueMemory = mem.slice(-12);
+                nextHero.dialogueMemory = mem.slice(-16);
             }
+            if (opt.setPromise) nextHero.pendingPromise = Object.assign({}, opt.setPromise);
+            if (opt.clearPromise) nextHero.pendingPromise = null;
+
+            const allyId = activeGuideDialogue.allyId;
+            const applyPartySync = (heroUpdated) => {
+                const updatedList = currentParty.map(p => {
+                    if (!p) return p;
+                    if (p.id === heroUpdated.id) {
+                        let hCopy = Object.assign({}, heroUpdated);
+                        if (allyId && opt.bondDelta) {
+                            const bm = Object.assign({}, hCopy.companionBonds || {});
+                            bm[allyId] = Math.max(0, (bm[allyId] || 0) + opt.bondDelta);
+                            hCopy.companionBonds = bm;
+                        }
+                        return hCopy;
+                    }
+                    if (allyId && p.id === allyId && (opt.allyTrustDelta || opt.bondDelta)) {
+                        let aCopy = Object.assign({}, p);
+                        if (opt.allyTrustDelta) {
+                            aCopy.guideTrust = Math.max(0, Math.min(100, (aCopy.guideTrust !== undefined ? aCopy.guideTrust : 50) + opt.allyTrustDelta));
+                        }
+                        if (opt.bondDelta) {
+                            const bm2 = Object.assign({}, aCopy.companionBonds || {});
+                            bm2[heroUpdated.id] = Math.max(0, (bm2[heroUpdated.id] || 0) + opt.bondDelta);
+                            aCopy.companionBonds = bm2;
+                        }
+                        return aCopy;
+                    }
+                    return p;
+                });
+                savePartyState(updatedList);
+            };
 
             if (opt.nextStep === "2_end" && opt.outcome) {
                 const out = opt.outcome;
                 const ms = Object.assign({}, nextHero.moodStats || {});
                 ms.happyPoints = Math.max(0, (ms.happyPoints || 0) + (out.happyDelta || 0));
                 ms.boredNodes = 0;
+                if (out.resetMoods) {
+                    ms.hungryNodes = 0;
+                    ms.boredNodes = 0;
+                    ms.lowHpStreak = 0;
+                    ms.lastInTurnStreak = 0;
+                }
                 if (out.fullHeal) {
                     ms.hungryNodes = 0;
                     nextHero.currentHP = getFinalStats(nextHero).maxHP;
                 }
                 if (out.resetAngry) ms.lastInTurnStreak = 0;
                 nextHero.moodStats = ms;
+
+                if (out.reduceGrief && (nextHero.griefNodesLeft || 0) > 0) {
+                    nextHero.griefNodesLeft = Math.max(0, nextHero.griefNodesLeft - out.reduceGrief);
+                    if (nextHero.griefNodesLeft === 0) nextHero.grievingForName = null;
+                }
+                if (out.mountXpGain && nextHero.mount) {
+                    nextHero.mountBondXp = (nextHero.mountBondXp || 0) + out.mountXpGain;
+                }
                 if (out.goldDelta) nextHero.gold = Math.max(0, (nextHero.gold || 0) + out.goldDelta);
                 if (out.manaGain > 0) {
                     const pool = Object.assign({}, nextHero.manaPool || {});
                     (nextHero.manaIdentity || ["W"]).forEach(c => { pool[c] = Math.min(12, (pool[c] || 0) + out.manaGain); });
                     nextHero.manaPool = pool;
                 }
-                saveCharState(nextHero);
+
+                const prevIds = Array.isArray(nextHero.lastDialogueIds) ? nextHero.lastDialogueIds.filter(x => x !== activeGuideDialogue.treeId) : [];
+                nextHero.lastDialogueIds = [activeGuideDialogue.treeId].concat(prevIds).slice(0, 4);
+
+                applyPartySync(nextHero);
+                setWhisperCycle(prev => prev + 1);
                 if (typeof playTriadSfx === "function") playTriadSfx((opt.trustDelta || 0) >= 0 ? "win" : "flip_bad");
 
                 setActiveGuideDialogue(Object.assign({}, activeGuideDialogue, {
@@ -10359,7 +11101,7 @@
                 return;
             }
 
-            saveCharState(nextHero);
+            applyPartySync(nextHero);
             setActiveGuideDialogue(Object.assign({}, activeGuideDialogue, {
                 stepKey: opt.nextStep,
                 transcript: newTranscript
@@ -11358,7 +12100,8 @@
                         griefLeft = 0;
                         griefName = null;
                     }
-                    return Object.assign({}, h, { moodStats: ms, griefNodesLeft: griefLeft, grievingForName: griefName });
+                    let nextProm = h.pendingPromise ? Object.assign({}, h.pendingPromise, { nodesLeft: (h.pendingPromise.nodesLeft || 0) - 1 }) : null;
+                    return Object.assign({}, h, { moodStats: ms, griefNodesLeft: griefLeft, grievingForName: griefName, pendingPromise: nextProm });
                 });
                 updatedActiveHero = updatedPartyList.find(h => h.id === charState.id) || updatedPartyList[0];
             }
@@ -23507,6 +24250,9 @@
                                             Stato d'Animo Attuale: {mood.icon} {mood.label} • Fiducia in {getHeroGuideName(character) || "Guida"}: {character.guideTrust !== undefined ? character.guideTrust : 50}%
                                         </p>
                                         <p className="text-[11px] text-gray-200">{mood.tip}</p>
+                                        <p className="text-[10px] text-purple-200 font-bold pt-0.5">
+                                            {getHeroPersonality(character).icon} Indole: <b>{getHeroPersonality(character).label}</b> ({getHeroPersonality(character).desc}) • {getGuideStyleProfile(character).icon} Ti vede come: <b>{getGuideStyleProfile(character).label}</b>
+                                        </p>
                                         {(character.griefNodesLeft || 0) > 0 && (
                                             <p className="text-[11px] font-black text-blue-300 bg-blue-950/80 border border-blue-400 rounded-lg p-2 mt-1">
                                                 😢 IN LUTTO PER {String(character.grievingForName || "UN AMICO").toUpperCase()}: -15% a tutte le Statistiche per ancora {character.griefNodesLeft} nodi/battaglie (sparisce subito se lo resusciti!).
@@ -23641,7 +24387,7 @@
                     )}
 
                     {/* ===================================================================== */}
-                    {/* MODALE DIALOGO RAMIFICATO A 3 TURNI & MEMORIA EPISODICA               */}
+                    {/* MODALE DIALOGO RAMIFICATO 2.0 (12 SCENARI, PERSONALITÀ & SCRYFALL IT) */}
                     {/* ===================================================================== */}
                     {activeGuideDialogue && !combatState && ReactDOM.createPortal(
                         (() => {
@@ -23649,6 +24395,9 @@
                             if (!talkHero) return null;
                             const gName = getHeroGuideName(talkHero) || "Guida";
                             const trust = talkHero.guideTrust !== undefined ? talkHero.guideTrust : 50;
+                            const pers = getHeroPersonality(talkHero);
+                            const gStyle = getGuideStyleProfile(talkHero);
+                            const treeInfo = GUIDE_DIALOGUE_TREES[activeGuideDialogue.treeId] || GUIDE_DIALOGUE_TREES.bivacco_fire;
                             const isFinished = activeGuideDialogue.stepKey === "2_end";
                             const curStep = !isFinished ? activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey] : null;
 
@@ -23661,21 +24410,40 @@
                                         onClick={(e) => e.stopPropagation()}
                                         className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-gradient-to-b from-slate-950 via-indigo-950/90 to-slate-950 border-4 border-amber-400 rounded-2xl p-4 text-white space-y-3 shadow-[0_0_50px_rgba(99,102,241,0.65)]"
                                     >
-                                        <div className="flex items-center justify-between gap-2 border-b border-white/15 pb-2">
-                                            <div>
-                                                <span className="text-[10px] font-black uppercase text-cyan-300 tracking-wider">
-                                                    {GUIDE_DIALOGUE_TREES[activeGuideDialogue.treeId].contextLabel} • Fiducia in {gName}: {trust}%
+                                        <div className="flex items-start justify-between gap-2 border-b border-white/15 pb-2">
+                                            <div className="min-w-0">
+                                                <span className="text-[10px] font-black uppercase text-cyan-300 tracking-wider block">
+                                                    {treeInfo.contextLabel} • Fiducia in {gName}: {trust}%
                                                 </span>
-                                                <h3 className="font-rpg-title text-base font-black text-amber-300">
-                                                    💬 Dialogo con {talkHero.name}
+                                                <h3 className="font-rpg-title text-base font-black text-amber-300 truncate">
+                                                    💬 {talkHero.name}{activeGuideDialogue.treeId === "party_quarrel" && activeGuideDialogue.allyName ? (" vs " + activeGuideDialogue.allyName) : ""}
                                                 </h3>
+                                                <div className="flex flex-wrap gap-1.5 mt-1">
+                                                    <span className="bg-purple-950/90 border border-purple-400/70 text-purple-200 text-[9px] font-black px-2 py-0.5 rounded-full">
+                                                        {pers.icon} Indole: {pers.label}
+                                                    </span>
+                                                    <span className="bg-amber-950/90 border border-amber-400/70 text-amber-200 text-[9px] font-black px-2 py-0.5 rounded-full">
+                                                        {gStyle.icon} {gStyle.label}
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <button onClick={() => setActiveGuideDialogue(null)} className="bg-red-900 text-white font-black text-xs px-2.5 py-1 rounded-lg">✕</button>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                {activeGuideDialogue.stepKey === 0 && (
+                                                    <button
+                                                        onClick={() => openGuideConversation(activeGuideDialogue.contextType, talkHero, activeGuideDialogue.treeId)}
+                                                        className="bg-indigo-800 hover:bg-indigo-700 text-cyan-100 font-black text-[10px] px-2 py-1 rounded-lg border border-cyan-400/60"
+                                                        title="Cambia argomento di conversazione"
+                                                    >
+                                                        🔄 Tema
+                                                    </button>
+                                                )}
+                                                <button onClick={() => setActiveGuideDialogue(null)} className="bg-red-900 text-white font-black text-xs px-2.5 py-1 rounded-lg">✕</button>
+                                            </div>
                                         </div>
 
                                         {activeGuideDialogue.scryfallEcho && (
-                                            <div className="bg-black/55 border-l-2 border-fuchsia-400 px-3 py-1.5 rounded-r-xl text-[10px] italic text-fuchsia-200">
-                                                🌌 Eco del Multiverso: {activeGuideDialogue.scryfallEcho}
+                                            <div className={`px-3 py-2 rounded-xl text-[11px] italic ${activeGuideDialogue.treeId === "mtg_quote_philosophy" ? "bg-fuchsia-950/80 border-2 border-fuchsia-400 text-fuchsia-100 font-bold" : "bg-black/55 border-l-2 border-fuchsia-400 rounded-l-none text-fuchsia-200 text-[10px]"}`}>
+                                                🌌 Eco di Magic: {activeGuideDialogue.scryfallEcho}
                                             </div>
                                         )}
 
@@ -23702,7 +24470,7 @@
                                                         <button
                                                             key={idx}
                                                             onClick={() => chooseGuideDialogueOption(opt)}
-                                                            className="w-full text-left bg-gray-900/95 hover:bg-amber-500 hover:text-black border border-amber-400/70 rounded-xl p-2.5 text-xs font-bold transition-all active:scale-98"
+                                                            className="w-full text-left bg-gray-900/95 hover:bg-amber-500 hover:text-black border border-amber-400/70 rounded-xl p-2.5 text-xs font-bold transition-all active:scale-95"
                                                         >
                                                             ➤ {opt.label}
                                                         </button>
@@ -24660,15 +25428,24 @@
                         </div>
 
                         {!combatState && (
-                            <button
-                                onClick={() => openGuideConversation(showCityHubModal ? "city" : "bivacco", character)}
-                                className="w-full bg-indigo-950/85 hover:bg-indigo-900 border border-indigo-400/60 rounded-xl px-3 py-1.5 text-left transition-all active:scale-95 shadow"
-                                title="Tocca per parlare con questo eroe come sua Guida"
-                            >
-                                <p className="text-[11px] italic text-indigo-100 leading-snug">
-                                    💬 {getHeroContextualWhisper(character)}
-                                </p>
-                            </button>
+                            <div className="flex items-stretch gap-1.5">
+                                <button
+                                    onClick={() => openGuideConversation(showCityHubModal ? "city" : "bivacco", character)}
+                                    className="flex-1 bg-indigo-950/85 hover:bg-indigo-900 border border-indigo-400/60 rounded-xl px-3 py-1.5 text-left transition-all active:scale-95 shadow"
+                                    title="Tocca per aprire un dialogo con questo eroe"
+                                >
+                                    <p className="text-[11px] italic text-indigo-100 leading-snug">
+                                        💬 {getHeroContextualWhisper(character)}
+                                    </p>
+                                </button>
+                                <button
+                                    onClick={() => setWhisperCycle(prev => prev + 1)}
+                                    className="bg-indigo-950/90 hover:bg-indigo-800 border border-indigo-400/60 text-cyan-200 font-black text-xs px-2.5 rounded-xl shadow shrink-0 active:scale-95"
+                                    title="Ascolta un altro pensiero"
+                                >
+                                    🔄
+                                </button>
+                            </div>
                         )}
 
                         {/* RISERVA DI MANA PER COLORE + ECONOMIA E SACRIFICIO TESORI */}
