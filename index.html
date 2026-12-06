@@ -10066,48 +10066,79 @@
         const [activeGuideDialogue, setActiveGuideDialogue] = useState(null);
         const [whisperCycle, setWhisperCycle] = useState(0);
 
+        const BASE_PERSONALITY_KEYS = ["orgoglioso", "sarcastico", "devoto", "avido", "impulsivo", "malinconico"];
+
         const HERO_PERSONALITIES_DB = {
             orgoglioso: {
-                id: "orgoglioso", label: "Orgoglioso", icon: "🦁",
+                id: "orgoglioso", label: "Orgoglioso", icon: "🦁", voice: { pitch: 0.92, rate: 0.98 },
                 desc: "Fiero, ambizioso, ama le sfide epiche e odia apparire debole.",
                 openHigh: ["{G}, insieme siamo inarrestabili.", "Sotto il tuo sguardo, {G}, nessun nemico regge il mio passo."],
                 openMid: ["Ascoltami bene, {G}.", "{G}, dimmi dove si trova l'avversario più forte."],
                 openLow: ["Non darmi ordini come a una recluta, {G}.", "Ti seguo ancora solo per orgoglio, {G}."]
             },
             sarcastico: {
-                id: "sarcastico", label: "Sarcastico", icon: "😏",
+                id: "sarcastico", label: "Sarcastico", icon: "😏", voice: { pitch: 1.08, rate: 1.06 },
                 desc: "Ironico, pungente, sdrammatizza anche davanti alla morte.",
                 openHigh: ["Devo ammetterlo, {G}: per essere una voce nella mia testa non te la cavi male.", "Ehi {G}, pronti per un'altra brillante follia?"],
                 openMid: ["Dimmi, {G}: oggi moriamo con stile o sopravviviamo per miracolo?", "Allora {G}, che geniale piano hai in serbo?"],
                 openLow: ["Fantastico, {G}. Un'altra giornata agli ordini del peggior stratega del Multiverso.", "Giuro, {G}, se questa è un'altra trappola mi metto in sciopero."]
             },
             devoto: {
-                id: "devoto", label: "Devoto", icon: "🕊️",
+                id: "devoto", label: "Devoto", icon: "🕊️", voice: { pitch: 1.02, rate: 0.92 },
                 desc: "Leale, protettivo verso i compagni, cerca un senso nobile nel viaggio.",
                 openHigh: ["La tua luce mi guida senza ombra di dubbio, {G}.", "Benedetto sia questo legame, {G}: proteggerò chiunque ci cammini accanto."],
                 openMid: ["Prego che la tua strada sia giusta, {G}.", "{G}, ascolto la tua voce con rispetto."],
                 openLow: ["{G}, il mio cuore vacilla: temo che ci stiamo perdendo nell'oscurità.", "Non riconosco più la bontà nei tuoi ordini, {G}."]
             },
             avido: {
-                id: "avido", label: "Avido", icon: "💰",
+                id: "avido", label: "Avido", icon: "💰", voice: { pitch: 1.12, rate: 1.08 },
                 desc: "Pragmatico, fissato con oro, reliquie rare e accordi vantaggiosi.",
                 openHigh: ["Con te al comando, {G}, gli affari vanno a gonfie vele!", "Socio {G}, dimmi dove si nasconde il prossimo forziere."],
                 openMid: ["Spero che questa deviazione paghi bene, {G}.", "{G}, fammi indovinare: altro rischio, ma quanto oro?"],
                 openLow: ["Sto rischiando la pelle gratis per te, {G}, e la cosa non mi piace.", "Senza un vero compenso, {G}, la mia lealtà scricchiola."]
             },
             impulsivo: {
-                id: "impulsivo", label: "Impulsivo", icon: "🔥",
+                id: "impulsivo", label: "Impulsivo", icon: "🔥", voice: { pitch: 1.15, rate: 1.14 },
                 desc: "Istintivo, impaziente, vuole agire subito e odia aspettare.",
                 openHigh: ["Avanti {G}, sciogli le briglie e lasciami caricare!", "Con te dietro le spalle, {G}, sfonderei anche un muro di acciaio!"],
                 openMid: ["Basta chiacchiere, {G}: dove si mena?", "Mi prudono le mani, {G}! Muoviamoci!"],
                 openLow: ["Mi stai frenando troppo, {G}, e sto perdendo la pazienza!", "Se continui a esitare, {G}, agirò di testa mia!"]
             },
             malinconico: {
-                id: "malinconico", label: "Malinconico", icon: "🌙",
+                id: "malinconico", label: "Malinconico", icon: "🌙", voice: { pitch: 0.85, rate: 0.86 },
                 desc: "Riflessivo, poetico, porta addosso il peso di ogni cicatrice.",
                 openHigh: ["In questo Multiverso crudele, la tua voce è l'unica pace che conosco, {G}.", "Anche nel buio più fitto ti seguo senza paura, {G}."],
                 openMid: ["Quante vite abbiamo già lasciato lungo la via, {G}?", "Il vento qui ha un sapore strano, {G}..."],
                 openLow: ["A volte mi chiedo se ti importi davvero se torno vivo, {G}.", "Sento solo freddo quando mi parli, {G}."]
+            },
+            // --- 4 PERSONALITÀ EVOLUTE DALLE CICATRICI & DALLE SCELTE ---
+            temprato: {
+                id: "temprato", label: "Temprato", icon: "🛡️", isEvolved: true, voice: { pitch: 0.84, rate: 0.94 },
+                desc: "Evoluto dopo molte cadute: lucido, inflessibile, impossibile da spezzare.",
+                openHigh: ["Ho guardato la morte negli occhi e non ho battuto ciglio, {G}. Dimmi chi abbattere.", "Le cicatrici ci hanno reso acciaio, {G}."],
+                openMid: ["Niente più errori stupidi, {G}. Stavolta si vince di disciplina.", "Ho imparato il peso di ogni colpo, {G}."],
+                openLow: ["Sono sopravvissuto nonostante i tuoi errori, {G}. Non sprecare la mia vita.", "Non farmi finire di nuovo nella polvere, {G}."]
+            },
+            tormentato: {
+                id: "tormentato", label: "Tormentato", icon: "🕯️", isEvolved: true, voice: { pitch: 0.80, rate: 0.84 },
+                desc: "Evoluto tra Patti Demoniaci o lutti: lotta ogni giorno contro le proprie ombre.",
+                openHigh: ["Solo la tua voce tiene a bada l'oscurità dentro di me, {G}.", "Non lasciarmi solo con i miei demoni, {G}."],
+                openMid: ["Ho già pagato un prezzo altissimo per arrivare fin qui, {G}...", "Sento ancora l'eco delle mie scelte, {G}."],
+                openLow: ["Mi hai spinto nell'abisso, {G}... e ora guardi cosa sono diventato.", "Questa oscurità ha il tuo nome inciso sopra, {G}."]
+            },
+            cinico: {
+                id: "cinico", label: "Cinico", icon: "🗡️", isEvolved: true, voice: { pitch: 0.90, rate: 1.02 },
+                desc: "Evoluto dalla sfiducia: non crede più alle promesse ma solo ai fatti concreti.",
+                openHigh: ["Ti sei riconquistato il mio rispetto coi fatti, {G}. Non era scontato.", "Forse mi sbagliavo su di te, {G}."],
+                openMid: ["Parole poche e risultati veri, {G}: questa è la mia nuova legge.", "Dimostrami che hai un piano, {G}."],
+                openLow: ["Non mi fido né dei mostri né di te, {G}. Penso solo a portare a casa la pelle.", "Risparmiami i discorsi eroici, {G}."]
+            },
+            illuminato: {
+                id: "illuminato", label: "Illuminato", icon: "🌟", isEvolved: true, voice: { pitch: 1.04, rate: 0.95 },
+                desc: "Evoluto da Fiducia suprema e Scintilla: sereno, ispirato, guida i compagni.",
+                openHigh: ["I Piani cantano in armonia quando camminiamo insieme, {G}!", "La nostra sintonia supera il tempo e lo spazio, {G}."],
+                openMid: ["Ogni prova è solo un gradino verso qualcosa di più grande, {G}.", "Vedo chiaramente la strada davanti a noi, {G}."],
+                openLow: ["Anche quando inciampi, {G}, credo ancora nella luce che porti.", "Ritroviamo l'equilibrio perduto, {G}."]
             }
         };
 
@@ -10125,7 +10156,6 @@
         };
 
         const getHeroPersonality = (heroObj) => {
-            const keys = Object.keys(HERO_PERSONALITIES_DB);
             if (!heroObj) return HERO_PERSONALITIES_DB.orgoglioso;
             if (heroObj.personalityId && HERO_PERSONALITIES_DB[heroObj.personalityId]) {
                 return HERO_PERSONALITIES_DB[heroObj.personalityId];
@@ -10133,7 +10163,7 @@
             const seedStr = String(heroObj.id || heroObj.name || "hero");
             let hash = 0;
             for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
-            return HERO_PERSONALITIES_DB[keys[Math.abs(hash) % keys.length]];
+            return HERO_PERSONALITIES_DB[BASE_PERSONALITY_KEYS[Math.abs(hash) % BASE_PERSONALITY_KEYS.length]];
         };
 
         const getGuideStyleProfile = (heroObj) => {
@@ -10916,6 +10946,50 @@
                         }
                     };
                 }
+            },
+            mutiny_crisis: {
+                id: "mutiny_crisis",
+                contextLabel: "🚨 Crisi di Fiducia — Faccia a Faccia",
+                buildSteps: (hero, gName) => ({
+                    0: {
+                        speakerLine: `«Fermo lì, ${gName}! Prima di entrare contro questo Boss guardami negli occhi. Mi hai trascurato, umiliato o spinto allo stremo (Fiducia ${hero.guideTrust !== undefined ? hero.guideTrust : 15}%). Dimmi UN solo motivo per cui dovrei rischiare la vita per i tuoi ordini!»`,
+                        options: [
+                            { label: "«Hai ragione: ho sbagliato con te. Ti prometto che da questo scontro ti proteggerò per primo.»", nextStep: "1_reconcile", trustDelta: 18, styleKey: "merciful", clearPromise: true },
+                            { label: "«Tieni 45 Monete d'Oro e combatti da professionista: i conti li sistemiamo dopo.» (-45 🪙)", nextStep: "1_pay", trustDelta: 10, styleKey: "greedy" },
+                            { label: "«Se ti tiri indietro ora muoriamo tutti. Impugna l'arma e muoviti!»", nextStep: "1_force", trustDelta: -5, styleKey: "ruthless" }
+                        ]
+                    },
+                    "1_reconcile": {
+                        speakerLine: `«...Respiro fondo. Ti do un'ultima possibilità, ${gName}. Non sprecarla davanti a questo mostro.»`,
+                        options: [
+                            {
+                                label: "«Insieme ce la faremo: entra in Arena con me!»",
+                                nextStep: "2_end", trustDelta: 6, styleKey: "merciful",
+                                outcome: { reply: `«D'accordo, ${gName}. Torniamo a fidarci!»`, resetMoods: true, happyDelta: 3, manaGain: 1, bonusText: "🤝 Crisi rientrata! Fiducia risalita (+24%) • Stati negativi azzerati • +1 Mana!" }
+                            }
+                        ]
+                    },
+                    "1_pay": {
+                        speakerLine: `«Almeno l'oro non mente, ${gName}. Combatterò per la paga, ma non aspettarti sorrisi.»`,
+                        options: [
+                            {
+                                label: "«Affare chiuso. Andiamo a vincere!»",
+                                nextStep: "2_end", trustDelta: 2, styleKey: "greedy",
+                                outcome: { reply: `«Faccio il mio dovere, ${gName}.»`, goldDelta: -45, happyDelta: 1, bonusText: "🪙 Accordo Mercenario: -45 🪙 • L'eroe accetta di scendere in Arena." }
+                            }
+                        ]
+                    },
+                    "1_force": {
+                        speakerLine: `«Sappi solo che combatto per restare vivo, NON per te, ${gName}. Appena finisce questa battaglia faremo i conti!»`,
+                        options: [
+                            {
+                                label: "«Basta parole: inizia lo scontro!»",
+                                nextStep: "2_end", trustDelta: -4, styleKey: "ruthless",
+                                outcome: { reply: `«Tch... andiamo!»`, happyDelta: -2, bonusText: "⚠️ L'eroe combatte controvoglia (Fiducia ai minimi)." }
+                            }
+                        ]
+                    }
+                })
             }
         };
 
@@ -10955,7 +11029,7 @@
             return finalPool[Math.floor(Math.random() * finalPool.length)];
         };
 
-        const openGuideConversation = (contextType, targetHero, forceExcludeId) => {
+        const openGuideConversation = (contextType, targetHero, forceExcludeId, forcedTreeId) => {
             const h = targetHero || character;
             if (!h || combatState) return;
             const gName = getHeroGuideName(h);
@@ -10963,7 +11037,7 @@
                 setShowGuideSetupModal(true);
                 return;
             }
-            const treeId = pickBestDialogueScenario(contextType || "bivacco", h, forceExcludeId || null);
+            const treeId = forcedTreeId || pickBestDialogueScenario(contextType || "bivacco", h, forceExcludeId || null);
             const treeDef = GUIDE_DIALOGUE_TREES[treeId] || GUIDE_DIALOGUE_TREES.bivacco_fire;
             const mem = Array.isArray(h.dialogueMemory) ? h.dialogueMemory : [];
             const aliveAllies = (party || []).filter(p => p && p.id !== h.id && p.status !== "dead");
@@ -11106,6 +11180,389 @@
                 stepKey: opt.nextStep,
                 transcript: newTranscript
             }));
+        };
+
+        // ============================================================================
+        // --- ANIMA VIVA 3.0: REAZIONI LIVE, BANTER, SOGNI, NEMESI, DIARIO & VOCE ---
+        // ============================================================================
+        const [liveBattleBubble, setLiveBattleBubble] = useState(null); // { heroName, icon, text, tone }
+        const [livePartyBanter, setLivePartyBanter] = useState(null);   // { speaker1, icon1, line1, speaker2, icon2, line2, topic }
+        const [surpriseGiftPopup, setSurpriseGiftPopup] = useState(null);
+        const [showDiaryModal, setShowDiaryModal] = useState(false);
+        const [autoVoiceDialogue, setAutoVoiceDialogue] = useState(false);
+        const battleBubbleTimerRef = useRef(null);
+        const pendingMutinyEncounterRef = useRef(null);
+
+        const closeGuideDialogueClean = () => {
+            if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+            setActiveGuideDialogue(null);
+            if (pendingMutinyEncounterRef.current) {
+                const pend = pendingMutinyEncounterRef.current;
+                pendingMutinyEncounterRef.current = null;
+                setTimeout(() => {
+                    startMonsterEncounter(
+                        pend.monsterKey,
+                        pend.customWinNode,
+                        Object.assign({}, pend.extraCombatProps || {}, { skipMutinyCheck: true })
+                    );
+                }, 180);
+            }
+        };
+
+        // 1. VOCE DISTINTA PER PERSONALITÀ (BROWSER SPEECHSYNTHESIS GRATIS)
+        const speakHeroLine = (rawText, heroObj) => {
+            if (!("speechSynthesis" in window) || !rawText) return;
+            try {
+                window.speechSynthesis.cancel();
+                const clean = String(rawText)
+                    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+                    .replace(/[*«»_]/g, "")
+                    .trim();
+                if (!clean) return;
+                const pers = getHeroPersonality(heroObj);
+                const u = new SpeechSynthesisUtterance(clean);
+                u.lang = "it-IT";
+                u.pitch = (pers.voice && pers.voice.pitch) ? pers.voice.pitch : 1.0;
+                u.rate = (pers.voice && pers.voice.rate) ? pers.voice.rate : 1.0;
+                window.speechSynthesis.speak(u);
+            } catch (e) {}
+        };
+
+        useEffect(() => {
+            if (!autoVoiceDialogue || !activeGuideDialogue) return;
+            const talkH = (party || []).find(p => p && p.id === activeGuideDialogue.heroId) || character;
+            if (!talkH) return;
+            const lineToRead = activeGuideDialogue.stepKey === "2_end"
+                ? activeGuideDialogue.finalReply
+                : (activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey] ? activeGuideDialogue.stepsMap[activeGuideDialogue.stepKey].speakerLine : "");
+            if (lineToRead) speakHeroLine(lineToRead, talkH);
+        }, [activeGuideDialogue ? activeGuideDialogue.stepKey : null, activeGuideDialogue ? activeGuideDialogue.treeId : null, autoVoiceDialogue]);
+
+        // 2. MICRO-FUMETTO REAZIONI LIVE IN BATTAGLIA
+        const triggerBattleReaction = (heroObj, eventType, extraLabel) => {
+            if (!heroObj) return;
+            const pers = getHeroPersonality(heroObj);
+            const gName = getHeroGuideName(heroObj) || "Guida";
+            const pools = {
+                crit: {
+                    orgoglioso: ["«Guardatemi bene! Questa è perfezione pura!»", "«Nessuno regge un colpo simile, " + gName + "!»"],
+                    sarcastico: ["«Oops, scusate, mi è scivolata un'esecuzione perfetta!»", "«Hai visto che roba, " + gName + "? Nemmeno un graffio!»"],
+                    devoto: ["«La luce guida la mia mano! Colpo decisivo!»", "«Per i miei compagni, giù!»"],
+                    avido: ["«Un colpo da mille monete d'oro!»", "«Questo vale doppio sul bottino, " + gName + "!»"],
+                    impulsivo: ["«SÌÌÌ! SPACCATELO IN DUE!»", "«BOOM! Chi è il prossimo?!»"],
+                    malinconico: ["«Un lampo perfetto... almeno questa finirà presto.»"],
+                    temprato: ["«Preciso, pulito, letale. Come dev'essere.»"],
+                    tormentato: ["«Che questo dolore si abbatta su di loro!»"],
+                    cinico: ["«Vedi, " + gName + "? Quando faccio di testa mia funziona.»"],
+                    illuminato: ["«La Scintilla brilla al suo apice!»"]
+                },
+                fumble: {
+                    orgoglioso: ["«Maledizione! Chi ha osato spostare il terreno?!»", "«Non guardarmi, " + gName + "... è stato un incidente!»"],
+                    sarcastico: ["«Fantastico. Qualcuno vuole applaudire questa figura pessima?»", "«Perfetto, " + gName + ", quasi mi tagliavo un piede da solo!»"],
+                    devoto: ["«Perdonatemi compagni, ho perso l'equilibrio!»"],
+                    avido: ["«Ahi! Spero che l'arma non si sia rovinata, costa una fortuna!»"],
+                    impulsivo: ["«DANNAZIONE! Toglietevi di mezzo, ritento subito!»"],
+                    malinconico: ["«Lo sapevo... la sfortuna non mi abbandona mai.»"],
+                    temprato: ["«Errore grave. Rimedio subito.»"],
+                    tormentato: ["«Le mie mani tremano ancora...»"],
+                    cinico: ["«Bell'ordine del cavolo, " + gName + "...»"],
+                    illuminato: ["«Anche una caduta insegna qualcosa.»"]
+                },
+                ally_low_hp: {
+                    default: [
+                        "«" + (extraLabel || "Amico") + ", resisti! Stai dietro di me!»",
+                        "«Non osare cadere, " + (extraLabel || "compagno") + "! Ci penso io!»",
+                        "«" + gName + ", cura subito " + (extraLabel || "il nostro compagno") + " o lo perdiamo!»"
+                    ]
+                },
+                healed_low: {
+                    default: [
+                        "«Ti devo la pelle! Credevo davvero di non farcela!»",
+                        "«Grazie! Quell'energia mi ha strappato agli inferi!»",
+                        "«Respiro di nuovo! Ora gliela faccio pagare!»"
+                    ]
+                },
+                sacrifice: {
+                    default: [
+                        "«Non toccherai " + (extraLabel || "il mio amico") + " finché sono in piedi!»",
+                        "«Spostati " + (extraLabel || "compagno") + "! Questo colpo lo prendo io!»"
+                    ]
+                },
+                nemesis_meet: {
+                    default: [
+                        "«NO... DI NUOVO " + String(extraLabel || "LUI").toUpperCase() + "! Stavolta non mi manderai a terra!»",
+                        "«" + gName + ", è la mia Nemesi (" + (extraLabel || "quel mostro") + ")! Mi tremano le mani ma lo distruggerò!»"
+                    ]
+                },
+                refuse: {
+                    default: [
+                        "«Tieni le tue briciole, " + gName + "! Prima chiariamo tra noi!»",
+                        "«Non prendo nulla da chi mi tratta come carne da macello, " + gName + "!»"
+                    ]
+                }
+            };
+            const mapObj = pools[eventType] || pools.crit;
+            const list = mapObj[pers.id] || mapObj.default || mapObj.orgoglioso || ["«Avanti!»"];
+            const line = list[Math.floor(Math.random() * list.length)];
+            const tone = eventType === "fumble" || eventType === "refuse" ? "red" : (eventType === "sacrifice" || eventType === "nemesis_meet" ? "amber" : "cyan");
+
+            if (battleBubbleTimerRef.current) clearTimeout(battleBubbleTimerRef.current);
+            setLiveBattleBubble({ heroName: heroObj.name, icon: pers.icon, text: line, tone: tone });
+            battleBubbleTimerRef.current = setTimeout(() => setLiveBattleBubble(null), 6000);
+        };
+
+        // 3. DIARIO SEGRETO DELL'EROE (SCRITTO CON LA SUA VOCE E CARATTERE!)
+        const appendHeroDiaryEntry = (heroObj, category, factText) => {
+            if (!heroObj) return heroObj;
+            const pers = getHeroPersonality(heroObj);
+            const gName = getHeroGuideName(heroObj) || "la Guida";
+            const prefixes = {
+                orgoglioso: "Oggi ho dimostrato chi comanda: ",
+                sarcastico: "Appunto personale prima che qualcuno mi uccida: ",
+                devoto: "Ringrazio la luce per questo giorno: ",
+                avido: "Conto di viaggio (e di tasca): ",
+                impulsivo: "Che giornata folle! ",
+                malinconico: "Scrivo queste righe al lume del fuoco... ",
+                temprato: "Rapporto sul campo: ",
+                tormentato: "Le ombre non dormono mai... ",
+                cinico: "Annotazione sincera su " + gName + ": ",
+                illuminato: "Riflessione della Scintilla: "
+            };
+            const zoneShort = (typeof getZoneVisualConfig === "function")
+                ? getZoneVisualConfig(heroObj.currentNode).regionName.split("—").pop().trim()
+                : "Dominaria";
+            const entry = {
+                id: "dry_" + Date.now() + "_" + Math.floor(Math.random() * 999),
+                where: zoneShort,
+                icon: category === "boss" ? "👑" : (category === "nemesis" ? "☠️" : (category === "dream" ? "🌠" : (category === "evolution" ? "🧬" : (category === "sacrifice" ? "💞" : "📖")))),
+                text: (prefixes[pers.id] || "") + factText
+            };
+            const prevDiary = Array.isArray(heroObj.diary) ? heroObj.diary.slice() : [];
+            return Object.assign({}, heroObj, { diary: [entry].concat(prevDiary).slice(0, 25) });
+        };
+
+        // 4. EVOLUZIONE REALE DELLA PERSONALITÀ CON LE CICATRICI
+        const checkAndEvolvePersonality = (heroObj, reasonType) => {
+            if (!heroObj) return { hero: heroObj, evolvedMsg: "" };
+            const curPers = getHeroPersonality(heroObj);
+            const trust = heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50;
+            let nextPersId = null;
+            let reasonDesc = "";
+
+            if (reasonType === "pact" && (curPers.id === "devoto" || curPers.id === "illuminato" || curPers.id === "malinconico")) {
+                nextPersId = "tormentato";
+                reasonDesc = "ha stretto un Patto Demoniaco che gli ha segnato l'anima";
+            } else if (reasonType === "ko" && (heroObj.koCount || 0) >= 3 && curPers.id !== "temprato" && curPers.id !== "tormentato") {
+                nextPersId = "temprato";
+                reasonDesc = "dopo essere caduto 3 volte in battaglia si è forgiato nell'acciaio";
+            } else if (reasonType === "low_trust" && trust <= 20 && !curPers.isEvolved) {
+                nextPersId = "cinico";
+                reasonDesc = "la sfiducia verso la Guida lo ha reso duro e diffidente";
+            } else if (reasonType === "ascend" && trust >= 85 && heroObj.sparkIgnited && curPers.id !== "illuminato") {
+                nextPersId = "illuminato";
+                reasonDesc = "la fiducia assoluta nella Guida e la Scintilla lo hanno elevato";
+            }
+
+            if (!nextPersId || nextPersId === curPers.id) return { hero: heroObj, evolvedMsg: "" };
+            const newP = HERO_PERSONALITIES_DB[nextPersId];
+            let updated = Object.assign({}, heroObj, { personalityId: nextPersId });
+            updated = appendHeroDiaryEntry(updated, "evolution", "Non sono più la stessa persona: da " + curPers.label + " sono diventato " + newP.label + " (" + reasonDesc + ").");
+            const msg = `\n🧬✨ EVOLUZIONE CARATTERE! **${updated.name}** ${reasonDesc}: la sua indole evolve da **${curPers.label}** a **${newP.icon} ${newP.label}**!`;
+            return { hero: updated, evolvedMsg: msg };
+        };
+
+        // 5. SOGNI PERSONALI DI OGNI EROE (OBIETTIVI PROPRI + BONUS PERMANENTE!)
+        const HERO_DREAMS_DB = [
+            { id: "forge_3", icon: "⚒️", title: "Lama Perfetta", desc: "Possedere un equipaggiamento forgiato almeno a +3 dal Fabbro", rewardText: "+2 FOR/MAG e +4 COS permanenti", statBoost: { str: 2, mag: 2, con: 4 }, check: (h) => Boolean(h.equipped && Object.values(h.equipped).some(it => it && (it.upgradeLevel || 0) >= 3)) },
+            { id: "gold_500", icon: "🪙", title: "Tesoro Personale", desc: "Raggiungere 500 Monete d'Oro nelle proprie tasche", rewardText: "+2 AGI, +2 MAG e +1 Tesoro 💎", statBoost: { agi: 2, mag: 2, treasures: 1 }, check: (h) => (h.gold || 0) >= 500 },
+            { id: "tame_mount", icon: "🐎", title: "Cavaliere del Vento", desc: "Addestrare una Cavalcatura fedele (Lv. 10+)", rewardText: "+2 AGI e +4 COS permanenti", statBoost: { agi: 2, con: 4 }, check: (h) => Boolean(h.mount) },
+            { id: "archenemy_win", icon: "😈", title: "Sfida all'Archenemy", desc: "Sconfiggere un Boss in modalità Archenemy", rewardText: "+3 FOR/MAG e +5 COS permanenti", statBoost: { str: 3, mag: 3, con: 5 }, check: (h) => Boolean(h.beatArchenemyBoss) },
+            { id: "deep_bond", icon: "💞", title: "Legame Indissolubile", desc: "Raggiungere 90% Fiducia con la Guida o un Legame di Squadra Lv. 3+", rewardText: "+2 a FOR, AGI, MAG e COS!", statBoost: { str: 2, agi: 2, mag: 2, con: 2 }, check: (h, pList) => (h.guideTrust || 50) >= 90 || (Array.isArray(pList) && pList.some(al => al && al.id !== h.id && getPairBondPoints(h, al) >= 25)) },
+            { id: "spark_lvl", icon: "🌌", title: "Ascesa del Viandante", desc: "Accendere la Scintilla da Planeswalker o arrivare al Livello 10", rewardText: "+2 MAG, +4 COS e +2 Mana!", statBoost: { mag: 2, con: 4, mana: 2 }, check: (h) => Boolean(h.sparkIgnited) || getHeroTotalLevel(h) >= 10 }
+        ];
+
+        const getHeroDream = (heroObj) => {
+            if (!heroObj) return HERO_DREAMS_DB[0];
+            const done = Array.isArray(heroObj.fulfilledDreams) ? heroObj.fulfilledDreams : [];
+            if (heroObj.dreamId && done.indexOf(heroObj.dreamId) === -1) {
+                const found = HERO_DREAMS_DB.find(d => d.id === heroObj.dreamId);
+                if (found) return found;
+            }
+            const remaining = HERO_DREAMS_DB.filter(d => done.indexOf(d.id) === -1);
+            if (remaining.length === 0) return null;
+            const seedStr = String(heroObj.id || heroObj.name || "dream") + "_" + done.length;
+            let hash = 0;
+            for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+            return remaining[Math.abs(hash) % remaining.length];
+        };
+
+        const evaluateHeroDreams = (heroObj, partyList) => {
+            if (!heroObj || heroObj.status === "dead") return { hero: heroObj, msg: "" };
+            const curDream = getHeroDream(heroObj);
+            if (!curDream || !curDream.check(heroObj, partyList)) return { hero: heroObj, msg: "" };
+
+            let nextH = Object.assign({}, heroObj);
+            const bs = Object.assign({}, nextH.baseStats || { str: 10, agi: 10, mag: 10, con: 18 });
+            const sb = curDream.statBoost || {};
+            if (sb.str) bs.str += sb.str;
+            if (sb.agi) bs.agi += sb.agi;
+            if (sb.mag) bs.mag += sb.mag;
+            if (sb.con) bs.con += sb.con;
+            nextH.baseStats = bs;
+            if (sb.treasures) nextH.treasures = (nextH.treasures || 0) + sb.treasures;
+            if (sb.mana) {
+                const pool = Object.assign({}, nextH.manaPool || {});
+                (nextH.manaIdentity || ["W"]).forEach(c => { pool[c] = Math.min(12, (pool[c] || 0) + sb.mana); });
+                nextH.manaPool = pool;
+            }
+            nextH.guideTrust = Math.min(100, (nextH.guideTrust !== undefined ? nextH.guideTrust : 50) + 12);
+            const done = (Array.isArray(nextH.fulfilledDreams) ? nextH.fulfilledDreams : []).concat([curDream.id]);
+            nextH.fulfilledDreams = done;
+            const nextDreamObj = getHeroDream(nextH);
+            nextH.dreamId = nextDreamObj ? nextDreamObj.id : null;
+            nextH = appendHeroDiaryEntry(nextH, "dream", "Ho realizzato il mio sogno «" + curDream.title + "»! Grazie a " + (getHeroGuideName(nextH) || "la Guida") + " mi sento invincibile.");
+
+            return {
+                hero: nextH,
+                msg: `\n🌠🏆 SOGNO REALIZZATO! **${nextH.name}** corona «${curDream.title}»: ottiene **${curDream.rewardText}** e +12% Fiducia!`
+            };
+        };
+
+        // 6. CHIACCHIERE SPONTANEE TRA COMPAGNI ("BANTER") & GELOSIA OGGETTI
+        const triggerPartyBanter = (partyList, mode, extraObj) => {
+            const alive = (partyList || []).filter(h => h && h.status !== "dead");
+            if (alive.length < 2) return;
+
+            if (mode === "gear_jealousy" && extraObj && extraObj.buyer) {
+                const buyer = extraObj.buyer;
+                const neglected = alive.find(h => {
+                    if (h.id === buyer.id) return false;
+                    const eqVals = h.equipped ? Object.values(h.equipped) : [];
+                    const hasStarterWpn = h.equipped && h.equipped.weapon && String(h.equipped.weapon.id || "").indexOf("start_") !== -1;
+                    const buyerGood = buyer.equipped ? Object.values(buyer.equipped).filter(it => it && String(it.id || "").indexOf("start_") === -1).length : 0;
+                    const hGood = eqVals.filter(it => it && String(it.id || "").indexOf("start_") === -1).length;
+                    return hasStarterWpn || (buyerGood >= hGood + 2);
+                });
+                const bPers = getHeroPersonality(buyer);
+                if (neglected) {
+                    const nPers = getHeroPersonality(neglected);
+                    setLivePartyBanter({
+                        topic: "🛒 Gelosia & Gratitudine al Mercante",
+                        speaker1: buyer.name, icon1: bPers.icon,
+                        line1: `«Guarda questo capolavoro (${extraObj.itemName})! Grazie ${getHeroGuideName(buyer) || "Guida"}, ne farò buon uso!»`,
+                        speaker2: neglected.name, icon2: nPers.icon,
+                        line2: nPers.id === "sarcastico" || nPers.id === "avido"
+                            ? `«Certo, comprate pure giocattoli lucenti a ${buyer.name}... io intanto combatto con gli avanzi!»`
+                            : `«Bello, davvero... ma ${getHeroGuideName(neglected) || "Guida"}, prima o poi ti ricorderai anche del mio equipaggiamento?»`
+                    });
+                    return;
+                }
+                const mate = alive.find(h => h.id !== buyer.id);
+                if (mate) {
+                    setLivePartyBanter({
+                        topic: "🛒 Nuovo Acquisto della Compagnia",
+                        speaker1: buyer.name, icon1: bPers.icon,
+                        line1: `«Con ${extraObj.itemName} i prossimi mostri non avranno scampo!»`,
+                        speaker2: mate.name, icon2: getHeroPersonality(mate).icon,
+                        line2: `«Bella scelta! Mi sento molto più al sicuro con te davanti a me.»`
+                    });
+                }
+                return;
+            }
+
+            const shuffled = alive.slice().sort(() => Math.random() - 0.5);
+            const h1 = shuffled[0];
+            const h2 = shuffled[1];
+            const p1 = getHeroPersonality(h1);
+            const p2 = getHeroPersonality(h2);
+            const gName = getHeroGuideName(h1) || "la nostra Guida";
+            const dream1 = getHeroDream(h1);
+
+            const exchanges = [
+                {
+                    topic: "🗣️ Chiacchiera lungo il cammino",
+                    l1: `«Ehi ${h2.name}, secondo te ${gName} sa davvero dove stiamo andando o improvvisa a ogni bivio?»`,
+                    l2: p2.id === "devoto" || p2.id === "illuminato"
+                        ? `«Non dubitare, ${h1.name}: finora la sua voce ci ha tenuti vivi!»`
+                        : `«Shhh, parla piano ${h1.name}! Se ci sente ci manda dritti contro un Drago!»`
+                },
+                {
+                    topic: "🗣️ Scommessa tra Compagni",
+                    l1: `«Scommetto 10 monete che nel prossimo scontro metto a segno il colpo più pesante, ${h2.name}!»`,
+                    l2: `«Accetto! Ma se tiri un 1 Naturale davanti a tutti paghi tu la cena al Bivacco!»`
+                },
+                {
+                    topic: "🗣️ Confidenza al Fuoco",
+                    l1: dream1 ? `«Sai qual è il mio vero sogno, ${h2.name}? ${dream1.desc}... spero di riuscirci prima che finisca il viaggio.»` : `«Ne abbiamo passate tante insieme, ${h2.name}. Non cambierei squadra per tutto l'oro di Ravnica.»`,
+                    l2: `«Ci arriveremo insieme, ${h1.name}. Hai la mia parola!»`
+                },
+                {
+                    topic: "🗣️ Battibecco di Caratteri",
+                    l1: p1.id === "avido"
+                        ? `«${h2.name}, abbiamo speso troppo al Mercante l'ultima volta: serve più prudenza con l'oro!»`
+                        : `«${h2.name}, cammini troppo lento! Se continui così ci sorprende la notte!»`,
+                    l2: `«Rilassati ${h1.name}, non siamo ancora morti — e comunque ci copro io le spalle!»`
+                }
+            ];
+            const picked = exchanges[Math.floor(Math.random() * exchanges.length)];
+            setLivePartyBanter({
+                topic: picked.topic,
+                speaker1: h1.name, icon1: p1.icon, line1: picked.l1,
+                speaker2: h2.name, icon2: p2.icon, line2: picked.l2
+            });
+        };
+
+        // 7. REGALI A SORPRESA (FIDUCIA >= 80%)
+        const maybeTriggerSurpriseGift = (partyList) => {
+            const list = (partyList && partyList.length > 0) ? partyList : (character ? [character] : []);
+            const generousHero = list.find(h => h && h.status === "alive" && (h.guideTrust || 50) >= 80 && (h.giftCooldownNodes || 0) <= 0);
+            if (!generousHero || Math.random() > 0.42) return;
+
+            const giftOptions = [
+                { type: "food", label: "+1 Pedina Cibo 🍖", line: "Ho trovato provviste fresche lungo la strada e le ho tenute da parte per noi!" },
+                { type: "gold", label: "+45 Monete d'Oro 🪙", line: "Ho recuperato questo borsello nascosto: mi fido ciecamente di te, usalo al meglio!" },
+                { type: "treasure", label: "+1 Pedina Tesoro 💎", line: "Guarda cosa brillava tra le rovine! Volevo che fossi il primo a vederlo!" }
+            ];
+            const chosenGift = giftOptions[Math.floor(Math.random() * giftOptions.length)];
+
+            const nextList = list.map(h => {
+                if (h.id !== generousHero.id) return h;
+                let nh = Object.assign({}, h, { giftCooldownNodes: 5 });
+                if (chosenGift.type === "food") nh.food = (nh.food || 0) + 1;
+                if (chosenGift.type === "gold") nh.gold = (nh.gold || 0) + 45;
+                if (chosenGift.type === "treasure") nh.treasures = (nh.treasures || 0) + 1;
+                return nh;
+            });
+            savePartyState(nextList);
+            if (typeof playTriadSfx === "function") playTriadSfx("win");
+            setSurpriseGiftPopup({
+                heroName: generousHero.name,
+                icon: getHeroPersonality(generousHero).icon,
+                guideName: getHeroGuideName(generousHero) || "Guida",
+                giftLabel: chosenGift.label,
+                line: chosenGift.line
+            });
+        };
+
+        // WRAPPER ACQUISTO MERCANTE (GRATITUDINE & GELOSIA) & CIBO (RIFIUTO DA AMMUTINAMENTO)
+        const handleBuyFromMerchantWithReaction = (entry) => {
+            const prevGold = character ? (character.gold || 0) : 0;
+            buyFromMerchant(entry);
+            const isItem = entry && entry.type !== "token" && entry.type !== "spell" && RPG_ITEMS_DB[entry.id];
+            const price = typeof entry.finalCost === "number" ? entry.finalCost : getEffectiveShopPrice(entry.cost);
+            if (isItem && prevGold >= price && party.length > 1) {
+                triggerPartyBanter(party, "gear_jealousy", { buyer: character, itemName: RPG_ITEMS_DB[entry.id].name });
+            }
+        };
+
+        const handleFoodClickWithWill = () => {
+            if (character && (character.guideTrust !== undefined ? character.guideTrust : 50) <= 20 && (character.food || 0) > 0 && Math.random() < 0.45) {
+                triggerBattleReaction(character, "refuse");
+                setEventBanner(`💢 ${character.name} rifiuta il cibo (Fiducia ${character.guideTrust}%): «Prima parliamo faccia a faccia!»`);
+                if (!combatState) openGuideConversation("mutiny", character, null, "mutiny_crisis");
+                return;
+            }
+            sacrificeFoodToken();
         };
 
         // ============================================================================
@@ -17667,6 +18124,16 @@
             const isSmallMob = ["goblin_pack", "bandit_rogues", "storm_crow", "fblthp_guards", "brushwagg_mutant"].includes(monsterKey);
             const isBossMob = mTemplate.isBoss || mTemplate.isMythicWandering || ["sliver_queen", "phage_untouchable", "akroma_angel", "phyrexian_obliterator", "shivan_dragon", "urza_lotus_guardian", "blightsteel_colossus", "marit_lage"].includes(monsterKey);
 
+            // CRISI & AMMUTINAMENTO (FIDUCIA <= 20%): PRETENDE UN CHIARIMENTO PRIMA DEL BOSS!
+            if (isBossMob && !(extraCombatProps && extraCombatProps.skipMutinyCheck)) {
+                const mutinyHero = activeParty.find(h => h && h.status === "alive" && (h.guideTrust !== undefined ? h.guideTrust : 50) <= 20);
+                if (mutinyHero && typeof openGuideConversation === "function") {
+                    pendingMutinyEncounterRef.current = { monsterKey: monsterKey, customWinNode: customWinNode, extraCombatProps: extraCombatProps };
+                    openGuideConversation("mutiny", mutinyHero, null, "mutiny_crisis");
+                    return;
+                }
+            }
+
             let scaledHP = mTemplate.maxHP;
             let scaledDC = mTemplate.dc;
             let scaledDmg = mTemplate.dmg;
@@ -17794,6 +18261,11 @@
 
          const memTaunt = (typeof getMonsterMemoryTaunt === "function") ? getMonsterMemoryTaunt(monsterKey, mTemplate.name) : null;
             if (memTaunt) baseCombat.log.unshift(memTaunt);
+            const nemesisHero = activeParty.find(h => h && h.status === "alive" && h.nemesis && h.nemesis.key === monsterKey);
+            if (nemesisHero) {
+                baseCombat.log.unshift(`☠️🔥 NEMESI RICONOSCIUTA! **${nemesisHero.name}** rivede **${mTemplate.name}** che lo aveva steso: se lo sconfigge spezza il blocco emotivo (+1 FOR/MAG e +2 COS permanenti)!`);
+                if (typeof triggerBattleReaction === "function") triggerBattleReaction(nemesisHero, "nemesis_meet", mTemplate.name);
+            }
             if (isBossMob && typeof getPsychoMantisEmotionalTaunt === "function") {
                 const emoTaunt = getPsychoMantisEmotionalTaunt(activeParty);
                 if (emoTaunt) baseCombat.log.unshift(emoTaunt);
@@ -18427,6 +18899,37 @@
                 }
             }
 
+            // SACRIFICIO SPONTANEO DEL COMPAGNO PIÙ LEGATO (LEGAME LV. 3+ — 1 VOLTA PER SCONTRO!)
+            if (chosenTarget.currentHP - finalDmg <= 0 && !combatState.sacrificeUsedThisBattle && currentPartyList.length > 1) {
+                let bestProtector = null;
+                let bestBondPts = 0;
+                currentPartyList.forEach(ally => {
+                    if (!ally || ally.id === chosenTarget.id || ally.status !== "alive") return;
+                    const pts = (typeof getPairBondPoints === "function") ? getPairBondPoints(chosenTarget, ally) : 0;
+                    const tier = (typeof getBondTierInfo === "function") ? getBondTierInfo(pts).level : 0;
+                    const halfNeed = Math.ceil(finalDmg / 2);
+                    if (tier >= 3 && ally.currentHP > halfNeed + 2 && pts > bestBondPts) {
+                        bestBondPts = pts;
+                        bestProtector = ally;
+                    }
+                });
+                if (bestProtector) {
+                    const absorbed = Math.ceil(finalDmg / 2);
+                    finalDmg = Math.max(1, Math.min(chosenTarget.currentHP - 1, finalDmg - absorbed));
+                    combatState.sacrificeUsedThisBattle = true;
+                    currentPartyList = currentPartyList.map(h => {
+                        if (h.id !== bestProtector.id) return h;
+                        let pHero = Object.assign({}, h, { currentHP: Math.max(1, h.currentHP - absorbed) });
+                        if (typeof appendHeroDiaryEntry === "function") {
+                            pHero = appendHeroDiaryEntry(pHero, "sacrifice", "Mi sono lanciato davanti a " + chosenTarget.name + " assorbendo " + absorbed + " danni da " + combatState.name + ".");
+                        }
+                        return pHero;
+                    });
+                    specialBossNotes.push(`💞🛡️ SACRIFICIO SPONTANEO! ${bestProtector.name} para metà colpo (-${absorbed} PV) salvando ${chosenTarget.name}!`);
+                    if (typeof triggerBattleReaction === "function") triggerBattleReaction(bestProtector, "sacrifice", chosenTarget.name);
+                }
+            }
+
             let newHP = Math.max(0, chosenTarget.currentHP - finalDmg);
             let fellUnconscious = newHP === 0;
 
@@ -18442,19 +18945,34 @@
                 if (h.id === chosenTarget.id) {
                     let nextEq = Object.assign({}, h.equipped || {});
                     if (shatteredSlotKey) nextEq[shatteredSlotKey] = null;
-                    return Object.assign({}, h, {
+                    let nextHeroObj = Object.assign({}, h, {
                         equipped: nextEq,
                         activeAura: auraDestroyedNow ? null : h.activeAura,
                         currentHP: newHP,
                         status: fellUnconscious ? "unconscious" : "alive",
                         deathSuccesses: fellUnconscious ? 0 : h.deathSuccesses,
-                        deathFailures: fellUnconscious ? 0 : h.deathFailures
+                        deathFailures: fellUnconscious ? 0 : h.deathFailures,
+                        koCount: fellUnconscious ? ((h.koCount || 0) + 1) : (h.koCount || 0),
+                        nemesis: fellUnconscious ? { key: combatState.key, name: combatState.name } : h.nemesis
                     });
+                    if (fellUnconscious && typeof appendHeroDiaryEntry === "function") {
+                        nextHeroObj = appendHeroDiaryEntry(nextHeroObj, "nemesis", combatState.name + " mi ha steso a 0 PV. Da oggi è la mia Nemesi: gliela farò pagare.");
+                        const evo = checkAndEvolvePersonality(nextHeroObj, "ko");
+                        nextHeroObj = evo.hero;
+                        if (evo.evolvedMsg) specialBossNotes.push(evo.evolvedMsg.trim());
+                    }
+                    return nextHeroObj;
                 }
                 return h;
             });
 
             savePartyState(nextParty);
+            if (!fellUnconscious && newHP > 0 && newHP <= Math.round(targetStats.maxHP * 0.25) && nextParty.length > 1) {
+                const worriedAlly = nextParty.find(h => h && h.id !== chosenTarget.id && h.status === "alive" && h.currentHP > 0);
+                if (worriedAlly && typeof triggerBattleReaction === "function") {
+                    triggerBattleReaction(worriedAlly, "ally_low_hp", chosenTarget.name);
+                }
+            }
             if (typeof triggerMonsterAttackVfx === "function") {
                 triggerMonsterAttackVfx(nextTokens.length > 0 ? 2 : 1, finalDmg, isCrit);
             }
@@ -18574,6 +19092,27 @@
                         if (ms.highHpStreak >= 2) ms.lowHpStreak = 0;
                     }
                     updatedH.moodStats = ms;
+
+                    // NEMESI SUPERATA!
+                    if (updatedH.nemesis && updatedH.nemesis.key === combatState.key) {
+                        const bsN = Object.assign({}, updatedH.baseStats || { str: 10, agi: 10, mag: 10, con: 18 });
+                        bsN.str += 1; bsN.mag += 1; bsN.con += 2;
+                        updatedH.baseStats = bsN;
+                        updatedH.nemesis = null;
+                        updatedH = appendHeroDiaryEntry(updatedH, "nemesis", "Ce l'ho fatta! Ho abbattuto la mia Nemesi " + combatState.name + ". Quel peso è finalmente sparito.");
+                        rogueliteRecoveryBanner += `\n☠️🏆 NEMESI SCONFITTA! **${updatedH.name}** supera il trauma contro **${combatState.name}** (+1 FOR/MAG, +2 COS permanenti)!`;
+                    }
+                    // DIARIO POST-BOSS & SOGNO ARCHENEMY
+                    if (combatState.isBoss) {
+                        if (archenemyActive) updatedH.beatArchenemyBoss = true;
+                        updatedH = appendHeroDiaryEntry(updatedH, "boss", "Abbiamo abbattuto " + combatState.name + (archenemyActive ? " in modalità Archenemy" : "") + "! Non dimenticherò mai questa battaglia.");
+                    }
+                    const dCheck = (typeof evaluateHeroDreams === "function") ? evaluateHeroDreams(updatedH, currentPartyList) : { hero: updatedH, msg: "" };
+                    updatedH = dCheck.hero;
+                    if (dCheck.msg) rogueliteRecoveryBanner += dCheck.msg;
+                    const ascEvo = (typeof checkAndEvolvePersonality === "function") ? checkAndEvolvePersonality(updatedH, "ascend") : { hero: updatedH, evolvedMsg: "" };
+                    updatedH = ascEvo.hero;
+                    if (ascEvo.evolvedMsg) rogueliteRecoveryBanner += ascEvo.evolvedMsg;
                 }
                 
                 // Sconfitto il mostro custode, spezza qualsiasi trappola (es. Anello dell'Oblio, Ponte Intrappolante, ecc.)!
@@ -19045,6 +19584,7 @@
 
                 if (outcome.isCrit) {
                     triggerEpicImpact("crit_gold");
+                    if (typeof triggerBattleReaction === "function") triggerBattleReaction(newHero, "crit");
                     if (!combatState.worldEnchantment) {
                         const weRes = maybeTriggerRandomWorldEnchantment(combatState, "20 Naturale Critico");
                         if (weRes.enchanted) {
@@ -19054,6 +19594,7 @@
                     }
                 }
                 if (outcome.isFumble) {
+                    if (typeof triggerBattleReaction === "function") triggerBattleReaction(newHero, "fumble");
                     newHero.currentHP = Math.max(0, newHero.currentHP - 3);
                     if (newHero.currentHP === 0) newHero.status = "unconscious";
                 }
