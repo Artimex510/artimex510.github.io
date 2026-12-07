@@ -28671,9 +28671,10 @@
           { name: "8. Comandante Goblin", url: "music_goblin.mp3" },
           { name: "9. Comandante Orrore", url: "music_horror.mp3" },
           { name: "10. Comandante Elfo", url: "music_elf_battle.mp3" },
-          { name: "10. Comandante Artificer", url: "music_artificer.mp3" },
-          { name: "11. Vita < 15 (Tensione)", url: "music_lowlife_15s.mp3" },
-          { name: "12. Vita < 10 (Critica)", url: "music_critical_10s.mp3" }
+          { name: "11. Comandante Artificer", url: "music_artificer.mp3" },
+          { name: "12. Comandante Kastral", url: "music_kastral.mp3" },
+          { name: "13. Vita < 15 (Tensione)", url: "music_lowlife_15s.mp3" },
+          { name: "14. Vita < 10 (Critica)", url: "music_critical_10s.mp3" }
       ];
 
       const playGlobalBgm = (url) => {
@@ -32413,7 +32414,9 @@ Restituisci SOLO ED ESCLUSIVAMENTE la lista delle carte in testo semplice, in IN
           alarm: "https://www.myinstants.com/media/sounds/nuclear-alarm.mp3" // LA SIRENA SUDDEN DEATH!
       };
 
-      const getCommanderTheme = (typeLine) => {
+      const getCommanderTheme = (typeLine, cardName) => {
+          const n = (cardName || "").toLowerCase();
+          if (n.includes("kastral")) return "music_kastral.mp3";
           const t = (typeLine || "").toLowerCase();
           if (t.includes("angel")) return "music_angel.mp3";
           if (t.includes("horror") || t.includes("demon") || t.includes("zombie")) return "music_horror.mp3";
@@ -33091,8 +33094,11 @@ Scrivi un racconto epico di circa 20 righe (3-4 paragrafi). Romanza i danni e gl
           // 2. Lancio del Comandante (Intercetta OGNI lancio)
           if (stat === 'cmdCasts' && amount > 0) {
               const cardType = (targetPlayer.cmdrCard && targetPlayer.cmdrCard.type) ? targetPlayer.cmdrCard.type : "";
+              const cardName = (targetPlayer.cmdrCard && targetPlayer.cmdrCard.name)
+                  ? targetPlayer.cmdrCard.name
+                  : (targetPlayer.cmdrName || targetPlayer.commander || "");
               if (typeof getCommanderTheme !== 'undefined' && typeof playEpicEvent !== 'undefined') {
-                  playEpicEvent(getCommanderTheme(cardType), 15); // Coro epico: 15 sec + 5 di sfumata
+                  playEpicEvent(getCommanderTheme(cardType, cardName), 15); // Coro epico: 15 sec + 5 di sfumata
               }
           }
 
