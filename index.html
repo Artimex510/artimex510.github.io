@@ -9962,8 +9962,18 @@
                 const justDiedId = prevAlive.find(id => currentlyAlive.indexOf(id) === -1);
                 if (justDiedId) {
                     const deadHeroObj = party.find(h => h.id === justDiedId);
-                    if (deadHeroObj && !wrathBattleState) {
-                        triggerCompanionDeathWrath(deadHeroObj, party);
+                    if (deadHeroObj) {
+                        let updatedParty = party;
+                        let updatedDead = deadHeroObj;
+                        if (typeof triggerFallenTestament === "function" && !deadHeroObj.testamentWritten) {
+                            const testRes = triggerFallenTestament(deadHeroObj, party);
+                            updatedParty = testRes.partyList;
+                            updatedDead = testRes.deadHero;
+                            savePartyState(updatedParty);
+                        }
+                        if (!wrathBattleState) {
+                            triggerCompanionDeathWrath(updatedDead, updatedParty);
+                        }
                     }
                 }
             }
@@ -10947,18 +10957,33 @@
                     };
                 }
             },
+
             mutiny_crisis: {
                 id: "mutiny_crisis",
                 contextLabel: "🚨 Crisi di Fiducia — Faccia a Faccia",
-                buildSteps: (hero, gName) => ({
-                    0: {
-                        speakerLine: `«Fermo lì, ${gName}! Prima di entrare contro questo Boss guardami negli occhi. Mi hai trascurato, umiliato o spinto allo stremo (Fiducia ${hero.guideTrust !== undefined ? hero.guideTrust : 15}%). Dimmi UN solo motivo per cui dovrei rischiare la vita per i tuoi ordini!»`,
-                        options: [
-                            { label: "«Hai ragione: ho sbagliato con te. Ti prometto che da questo scontro ti proteggerò per primo.»", nextStep: "1_reconcile", trustDelta: 18, styleKey: "merciful", clearPromise: true },
-                            { label: "«Tieni 45 Monete d'Oro e combatti da professionista: i conti li sistemiamo dopo.» (-45 🪙)", nextStep: "1_pay", trustDelta: 10, styleKey: "greedy" },
-                            { label: "«Se ti tiri indietro ora muoriamo tutti. Impugna l'arma e muoviti!»", nextStep: "1_force", trustDelta: -5, styleKey: "ruthless" }
-                        ]
-                    },
+                buildSteps: (hero, gName, mem, extraCtx) => {
+                    const pList = (extraCtx && Array.isArray(extraCtx.partyList)) ? extraCtx.partyList : [];
+                    const ally = pList.find(p => p && p.id !== hero.id && p.status === "alive") || null;
+                    let allyLine = "";
+                    if (ally) {
+                        const aTrust = ally.guideTrust !== undefined ? ally.guideTrust : 50;
+                        if (aTrust >= 60) {
+                            allyLine = `\n\n🗣️ ${ally.name} si mette in mezzo: «Smettila, ${hero.name}! ${gName} ci ha sempre riportati vivi fin qui, fidati ancora una volta!»`;
+                        } else if (aTrust <= 35) {
+                            allyLine = `\n\n🗣️ ${ally.name} incrocia le braccia: «Ha ragione ${hero.name}, ${gName}: stai tirando troppo la corda con tutta la squadra!»`;
+                        } else {
+                            allyLine = `\n\n🗣️ ${ally.name} guarda entrambi in silenzio: «Risolvetela in fretta, quel Boss non aspetta...»`;
+                        }
+                    }
+                    return {
+                        0: {
+                            speakerLine: `«Fermo lì, ${gName}! Prima di entrare contro questo Boss guardami negli occhi. Mi hai trascurato, umiliato o spinto allo stremo (Fiducia ${hero.guideTrust !== undefined ? hero.guideTrust : 15}%). Dimmi UN solo motivo per cui dovrei rischiare la vita per i tuoi ordini!»${allyLine}`,
+                            options: [
+                                { label: "«Hai ragione: ho sbagliato con te. Ti prometto che da questo scontro ti proteggerò per primo.»", nextStep: "1_reconcile", trustDelta: 18, styleKey: "merciful", clearPromise: true },
+                                { label: "«Tieni 45 Monete d'Oro e combatti da professionista: i conti li sistemiamo dopo.» (-45 🪙)", nextStep: "1_pay", trustDelta: 10, styleKey: "greedy" },
+                                { label: "«Se ti tiri indietro ora muoriamo tutti. Impugna l'arma e muoviti!»", nextStep: "1_force", trustDelta: -5, styleKey: "ruthless" }
+                            ]
+                        },
                     "1_reconcile": {
                         speakerLine: `«...Respiro fondo. Ti do un'ultima possibilità, ${gName}. Non sprecarla davanti a questo mostro.»`,
                         options: [
@@ -10989,7 +11014,8 @@
                             }
                         ]
                     }
-                })
+                    };
+                }
             }
         };
 
@@ -11030,13 +11056,25 @@
         };
 
         const openGuideConversation = (contextType, targetHero, forceExcludeId, forcedTreeId) => {
-            const h = targetHero || character;
+            let h = targetHero || character;
             if (!h || combatState) return;
             const gName = getHeroGuideName(h);
             if (!gName) {
                 setShowGuideSetupModal(true);
                 return;
             }
+
+            if (typeof fulfillHeroImpulse === "function") {
+                const tImp = fulfillHeroImpulse(h, "talk_to_me");
+                const bgT = (typeof checkBackstoryUnlocks === "function") ? checkBackstoryUnlocks(tImp.hero) : { hero: tImp.hero };
+                if (tImp.msg || bgT.unlocked) {
+                    h = bgT.hero;
+                    const baseList = (party && party.length > 0) ? party : [h];
+                    savePartyState(baseList.map(p => p.id === h.id ? h : p));
+                    if (tImp.msg) setEventBanner(tImp.msg.trim());
+                }
+            }
+
             const treeId = forcedTreeId || pickBestDialogueScenario(contextType || "bivacco", h, forceExcludeId || null);
             const treeDef = GUIDE_DIALOGUE_TREES[treeId] || GUIDE_DIALOGUE_TREES.bivacco_fire;
             const mem = Array.isArray(h.dialogueMemory) ? h.dialogueMemory : [];
@@ -11047,7 +11085,8 @@
             const extraCtx = {
                 allyId: pickedAlly ? pickedAlly.id : null,
                 allyName: pickedAlly ? pickedAlly.name : null,
-                lastBossName: (chron && chron.lastBoss) ? chron.lastBoss.monsterName : null
+                lastBossName: (chron && chron.lastBoss) ? chron.lastBoss.monsterName : null,
+                partyList: party || []
             };
             const steps = treeDef.buildSteps(h, gName, mem, extraCtx);
 
@@ -11544,14 +11583,32 @@
             });
         };
 
-        // WRAPPER ACQUISTO MERCANTE (GRATITUDINE & GELOSIA) & CIBO (RIFIUTO DA AMMUTINAMENTO)
+        // WRAPPER ACQUISTO MERCANTE (GRATITUDINE, GELOSIA, IMPULSO CIBO & TRASCURATO) & CIBO (RIFIUTO DA AMMUTINAMENTO)
         const handleBuyFromMerchantWithReaction = (entry) => {
             const prevGold = character ? (character.gold || 0) : 0;
-            handleBuyFromMerchantWithReaction(entry);
             const isItem = entry && entry.type !== "token" && entry.type !== "spell" && RPG_ITEMS_DB[entry.id];
-            const price = typeof entry.finalCost === "number" ? entry.finalCost : getEffectiveShopPrice(entry.cost);
-            if (isItem && prevGold >= price && party.length > 1) {
+            const price = entry ? (typeof entry.finalCost === "number" ? entry.finalCost : getEffectiveShopPrice(entry.cost)) : 0;
+            const canAfford = prevGold >= price;
+
+            buyFromMerchant(entry);
+
+            if (canAfford && entry && entry.id === "food" && character && character.activeImpulse && character.activeImpulse.id === "buy_food" && typeof fulfillHeroImpulse === "function") {
+                const foodImp = fulfillHeroImpulse(character, "buy_food");
+                if (foodImp.msg) {
+                    setEventBanner(foodImp.msg.trim());
+                    setParty(prev => prev.map(p => p.id === character.id ? fulfillHeroImpulse(p, "buy_food").hero : p));
+                    setCharacter(prev => (prev && prev.id === character.id) ? fulfillHeroImpulse(prev, "buy_food").hero : prev);
+                }
+            }
+
+            if (isItem && canAfford && party.length > 1) {
                 triggerPartyBanter(party, "gear_jealousy", { buyer: character, itemName: RPG_ITEMS_DB[entry.id].name });
+                if (Math.random() < 0.35 && typeof setHeroMentalState === "function") {
+                    const ignoredOne = party.find(p => p && p.id !== character.id && p.status === "alive" && !p.mentalState);
+                    if (ignoredOne) {
+                        setParty(prev => prev.map(p => p.id === ignoredOne.id ? setHeroMentalState(p, "trascurato") : p));
+                    }
+                }
             }
         };
 
@@ -11563,6 +11620,300 @@
                 return;
             }
             sacrificeFoodToken();
+        };
+
+        // ============================================================================
+        // --- ANIMA VIVA 4.0: TEMPO LIBERO, STATI MENTALI, CHIMICA, IMPULSI & PASSATO ---
+        // ============================================================================
+        const [freeTimeReport, setFreeTimeReport] = useState(null);          // { place, items: [{ heroName, icon, text, effect }] }
+        const [backstoryUnlockPopup, setBackstoryUnlockPopup] = useState(null); // { heroName, icon, title, chapterNum, text }
+        const [testamentPopup, setTestamentPopup] = useState(null);          // { heroName, icon, letter, heirloomName }
+
+        // 1. DATABASE STATI MENTALI TEMPORANEI (SEPARATI DA moodStats)
+        const MENTAL_STATES_DB = {
+            gasato:     { id: "gasato",     label: "Gasato",     icon: "🔥", rollMod: 1,  nodes: 2, desc: "+1 ai tiri: sente di poter spaccare il mondo." },
+            ispirato:   { id: "ispirato",   label: "Ispirato",   icon: "✨", rollMod: 1,  nodes: 2, desc: "+1 ai tiri: contagiato dall'energia positiva di un compagno." },
+            scosso:     { id: "scosso",     label: "Scosso",     icon: "😰", rollMod: -1, nodes: 2, desc: "-1 ai tiri: scosso da un colpo vicino alla morte (si cura con Cibo, Città o un compagno Devoto)." },
+            trascurato: { id: "trascurato", label: "Trascurato", icon: "😒", rollMod: 0,  nodes: 2, desc: "Si sente messo in secondo piano rispetto agli altri compagni." },
+            cupo:       { id: "cupo",       label: "Cupo",       icon: "🌧️", rollMod: -1, nodes: 1, desc: "-1 ai tiri: trascinato giù dal pessimismo di un compagno in crisi." }
+        };
+
+        const setHeroMentalState = (heroObj, stateId) => {
+            if (!heroObj) return heroObj;
+            if (!stateId || !MENTAL_STATES_DB[stateId]) {
+                return Object.assign({}, heroObj, { mentalState: null });
+            }
+            const tpl = MENTAL_STATES_DB[stateId];
+            return Object.assign({}, heroObj, {
+                mentalState: { id: tpl.id, label: tpl.label, icon: tpl.icon, rollMod: tpl.rollMod, nodesLeft: tpl.nodes, desc: tpl.desc }
+            });
+        };
+
+        const getMentalStateMod = (heroObj) => {
+            if (!heroObj || !heroObj.mentalState) return 0;
+            return heroObj.mentalState.rollMod || 0;
+        };
+
+        // 2. CHIMICA DI SQUADRA: RIVALITÀ & AFFINITÀ TRA INDOLI
+        const getPairChemistry = (h1, h2) => {
+            if (!h1 || !h2 || h1.id === h2.id) return { type: "neutral", label: "Compagni", icon: "🤝" };
+            const p1 = getHeroPersonality(h1).id;
+            const p2 = getHeroPersonality(h2).id;
+            const pairKey = [p1, p2].sort().join("_");
+            const rivalries = [
+                "avido_devoto", "orgoglioso_sarcastico", "impulsivo_malinconico",
+                "cinico_illuminato", "impulsivo_temprato", "avido_illuminato"
+            ];
+            const affinities = [
+                "devoto_illuminato", "orgoglioso_temprato", "avido_sarcastico",
+                "malinconico_tormentato", "devoto_malinconico", "impulsivo_orgoglioso"
+            ];
+            if (rivalries.indexOf(pairKey) !== -1) return { type: "rivalry", label: "Rivali d'Orgoglio", icon: "⚡" };
+            if (affinities.indexOf(pairKey) !== -1) return { type: "affinity", label: "Intesa Naturale", icon: "💫" };
+            return { type: "neutral", label: "Compagni d'Arme", icon: "🤝" };
+        };
+
+        // 3. IMPULSI & MICRO-VOGLIE SUL MOMENTO (SEPARATI DAI SOGNI & PROMESSE)
+        const HERO_IMPULSES_DB = [
+            { id: "finishing_blow", icon: "⚔️", title: "Colpo di Grazia", desc: "Vuole dare il colpo finale al prossimo mostro (+6% Fiducia e 🔥 Gasato)." },
+            { id: "buy_food",       icon: "🍖", title: "Voglia di Provviste", desc: "Chiede di comprare almeno 1 Cibo al Mercante (+6% Fiducia e cura 😰 Scosso)." },
+            { id: "visit_city",     icon: "🏰", title: "Sosta Rigenerante", desc: "Vuole passare in Città o al Bivacco per riprendere fiato (+5% Fiducia e +4 PV)." },
+            { id: "talk_to_me",     icon: "💬", title: "Bisogno di Parlare", desc: "Desidera scambiare due parole con la Guida (+6% Fiducia)." }
+        ];
+
+        const assignRandomImpulse = (heroObj) => {
+            if (!heroObj || heroObj.status !== "alive" || heroObj.activeImpulse) return heroObj;
+            const picked = HERO_IMPULSES_DB[Math.floor(Math.random() * HERO_IMPULSES_DB.length)];
+            return Object.assign({}, heroObj, {
+                activeImpulse: { id: picked.id, icon: picked.icon, title: picked.title, desc: picked.desc, nodesLeft: 3 }
+            });
+        };
+
+        const fulfillHeroImpulse = (heroObj, impulseId) => {
+            if (!heroObj || !heroObj.activeImpulse || heroObj.activeImpulse.id !== impulseId) {
+                return { hero: heroObj, msg: "" };
+            }
+            const imp = heroObj.activeImpulse;
+            let nextH = Object.assign({}, heroObj, {
+                activeImpulse: null,
+                guideTrust: Math.min(100, (heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50) + (impulseId === "visit_city" ? 5 : 6))
+            });
+            if (impulseId === "finishing_blow") nextH = setHeroMentalState(nextH, "gasato");
+            if (impulseId === "buy_food" && nextH.mentalState && nextH.mentalState.id === "scosso") nextH = setHeroMentalState(nextH, null);
+            if (impulseId === "visit_city") {
+                const maxHp = (typeof getHeroStats === "function") ? getHeroStats(nextH).maxHP : (nextH.currentHP + 4);
+                nextH.currentHP = Math.min(maxHp, (nextH.currentHP || 1) + 4);
+            }
+            return {
+                hero: nextH,
+                msg: `\n💭✨ DESIDERIO ESAUDITO! **${nextH.name}** è felice per «${imp.title}» (+Fiducia)!`
+            };
+        };
+
+        // 4. PASSATO SEGRETO A 3 CAPITOLI (SI SBLOCCA A 35%, 65%, 90% FIDUCIA)
+        const HERO_BACKSTORIES_DB = [
+            {
+                id: "benalia_deserter", title: "Il Disertore di Benalia",
+                chapters: [
+                    { trust: 35, text: "Un tempo portavo lo stemma di Benalia. Me ne sono andato di notte quando mi ordinarono di radere al suolo un villaggio innocente." },
+                    { trust: 65, text: "Mio fratello è rimasto in quella guarnigione: da anni porta la mia condanna come una macchia sul nostro nome." },
+                    { trust: 90, text: "Grazie a te ho capito che fuggire non basta: quando questa impresa finirà, tornerò a Benalia a testa alta per guardare mio fratello negli occhi." }
+                ]
+            },
+            {
+                id: "ravnica_heir", title: "L'Erede Scomparso di Ravnica",
+                chapters: [
+                    { trust: 35, text: "Non sono un semplice avventuriero: sono fuggito dai palazzi di Ravnica con un sigillo rubato prima che una Gilda rivale mi facesse sparire." },
+                    { trust: 65, text: "Quel sigillo apriva un debito di sangue firmato dalla mia famiglia con gli Orzhov. Per questo diffido sempre delle promesse facili." },
+                    { trust: 90, text: "Ho distrutto quel vecchio sigillo ieri sera al fuoco. La mia vera casa ormai non è un palazzo, ma questa compagnia." }
+                ]
+            },
+            {
+                id: "phyrexia_survivor", title: "Il Sopravvissuto all'Olio",
+                chapters: [
+                    { trust: 35, text: "Da ragazzo ho visto il cielo aprirsi durante un'incursione Phyrexiana. Solo una lama d'argento mi ha tenuto vivo fino all'alba." },
+                    { trust: 65, text: "A volte nei sogni sento ancora il rumore del metallo che respira. Ecco perché quando qualcuno cade a terra il cuore mi si gela." },
+                    { trust: 90, text: "Camminare sotto la tua guida mi ha tolto quell'incubo di dosso: non ho più paura di ciò che si nasconde tra i Piani." }
+                ]
+            },
+            {
+                id: "strixhaven_outcast", title: "L'Apprendista Espulso",
+                chapters: [
+                    { trust: 35, text: "Studiavo tra le torri di Strixhaven finché un esperimento proibito non mi ha fatto cacciare davanti a tutta l'accademia." },
+                    { trust: 65, text: "Non ho rubato quel tomo per potere: cercavo un incantesimo per riportare indietro qualcuno che non sono riuscito a salvare." },
+                    { trust: 90, text: "Ho capito che il passato non si riscrive con la magia. Preferisco usare tutto ciò che so per proteggere chi cammina al mio fianco oggi." }
+                ]
+            },
+            {
+                id: "zendikar_delver", title: "Il Cacciatore di Edri",
+                chapters: [
+                    { trust: 35, text: "Su Zendikar lavoravo da solo tra le rovine fluttuanti: l'ultima spedizione in cui mi sono fidato di un capo mi ha lasciato sul fondo di un crepaccio." },
+                    { trust: 65, text: "Porto ancora una scheggia di edro nello zaino per ricordarmi di non abbassare mai la guardia davanti a nessuno." },
+                    { trust: 90, text: "Stamattina ho deciso di affidarti quella scheggia. Sei la prima guida per cui rischierei la pelle senza fare domande." }
+                ]
+            },
+            {
+                id: "innistrad_watcher", title: "La Sentinella di Innistrad",
+                chapters: [
+                    { trust: 35, text: "Ho passato anni sulle mura di Innistrad a contare le lune rosse. Parlare poco era l'unico modo per non affezionarsi a chi non vedeva l'alba." },
+                    { trust: 65, text: "Ho ancora inciso sul fodero i nomi dei tre compagni della mia vecchia ronda. Promisi che non avrei mai più legato con nessuno." },
+                    { trust: 90, text: "Ho infranto quella vecchia promessa per te e per questo gruppo — ed è la scelta migliore che abbia mai fatto." }
+                ]
+            }
+        ];
+
+        const getHeroBackstory = (heroObj) => {
+            if (!heroObj) return HERO_BACKSTORIES_DB[0];
+            if (heroObj.backstoryId) {
+                const f = HERO_BACKSTORIES_DB.find(b => b.id === heroObj.backstoryId);
+                if (f) return f;
+            }
+            const seedStr = String(heroObj.id || heroObj.name || "bg") + "_past";
+            let hash = 0;
+            for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+            return HERO_BACKSTORIES_DB[Math.abs(hash) % HERO_BACKSTORIES_DB.length];
+        };
+
+        const checkBackstoryUnlocks = (heroObj) => {
+            if (!heroObj || heroObj.status === "dead") return { hero: heroObj, unlocked: null };
+            const trust = heroObj.guideTrust !== undefined ? heroObj.guideTrust : 50;
+            const bg = getHeroBackstory(heroObj);
+            const unlockedList = Array.isArray(heroObj.unlockedBackstoryChapters) ? heroObj.unlockedBackstoryChapters.slice() : [];
+            let newlyUnlocked = null;
+            let nextH = Object.assign({}, heroObj, { backstoryId: bg.id });
+
+            bg.chapters.forEach((ch, idx) => {
+                const capNum = idx + 1;
+                if (trust >= ch.trust && unlockedList.indexOf(capNum) === -1) {
+                    unlockedList.push(capNum);
+                    nextH = appendHeroDiaryEntry(nextH, "backstory", `[Passato Segreto — Cap. ${capNum}/3] ${ch.text}`);
+                    newlyUnlocked = { heroName: nextH.name, icon: getHeroPersonality(nextH).icon, title: bg.title, chapterNum: capNum, text: ch.text };
+                }
+            });
+
+            if (newlyUnlocked) {
+                nextH.unlockedBackstoryChapters = unlockedList;
+                setBackstoryUnlockPopup(newlyUnlocked);
+            }
+            return { hero: nextH, unlocked: newlyUnlocked };
+        };
+
+        // 5. VITA PROPRIA IN CITTÀ / BIVACCO + CONTAGIO EMOTIVO
+        const triggerFreeTimeActivities = (partyList, placeLabel) => {
+            const list = (partyList && partyList.length > 0) ? partyList : (character ? [character] : []);
+            const alive = list.filter(h => h && h.status === "alive");
+            if (alive.length === 0) return list;
+
+            // Evita spam se l'utente clicca Città 2 volte di fila sullo stesso nodo
+            if (alive.every(h => (h.freeTimeCooldown || 0) > 0)) return list;
+
+            const reportItems = [];
+            let nextList = list.map(h => {
+                if (!h || h.status !== "alive") return h;
+                if ((h.freeTimeCooldown || 0) > 0) return h;
+
+                const pers = getHeroPersonality(h);
+                let nh = Object.assign({}, h, { freeTimeCooldown: 2 });
+
+                // Fulfill eventuale impulso "visit_city"
+                const impRes = fulfillHeroImpulse(nh, "visit_city");
+                nh = impRes.hero;
+
+                if (pers.id === "avido") {
+                    if (Math.random() < 0.6) {
+                        nh.gold = (nh.gold || 0) + 30;
+                        nh = setHeroMentalState(nh, "gasato");
+                        reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Si è infilato in una bisca a dadi truccati e ha sbancato il tavolo!", effect: "+30 🪙 • 🔥 Gasato" });
+                    } else {
+                        nh.gold = Math.max(0, (nh.gold || 0) - 15);
+                        reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Ha perso una scommessa in taverna e brontola da mezz'ora.", effect: "-15 🪙" });
+                    }
+                } else if (pers.id === "impulsivo") {
+                    nh.currentHP = Math.max(1, (nh.currentHP || 5) - 3);
+                    nh = setHeroMentalState(nh, "gasato");
+                    reportItems.push({ heroName: nh.name, icon: pers.icon, text: "È finito in una rissa amichevole in locanda, ma ne esce carico a molla!", effect: "-3 PV • 🔥 Gasato (+1 tiri)" });
+                } else if (pers.id === "devoto" || pers.id === "illuminato") {
+                    nh = setHeroMentalState(nh, "ispirato");
+                    reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Si è raccolto in preghiera al santuario ritrovando pace interiore.", effect: "✨ Ispirato (+1 tiri)" });
+                } else if (pers.id === "malinconico" || pers.id === "tormentato") {
+                    nh = appendHeroDiaryEntry(nh, "diary", "Ho passato la serata a guardare le stelle da solo a " + (placeLabel || "Città") + ", ripensando a chi siamo diventati.");
+                    reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Ha scritto in silenzio una nuova pagina nel suo Diario Segreto.", effect: "📖 Nuova pagina Diario" });
+                } else if (pers.id === "sarcastico") {
+                    nh.gold = (nh.gold || 0) + 12;
+                    reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Ha fatto ridere l'oste con battute pungenti guadagnando qualche moneta.", effect: "+12 🪙" });
+                } else {
+                    const maxHp = (typeof getHeroStats === "function") ? getHeroStats(nh).maxHP : ((nh.currentHP || 1) + 4);
+                    nh.currentHP = Math.min(maxHp, (nh.currentHP || 1) + 4);
+                    reportItems.push({ heroName: nh.name, icon: pers.icon, text: "Ha affilato le lame e controllato l'armatura con calma e metodo.", effect: "+4 PV" });
+                }
+                return nh;
+            });
+
+            // CONTAGIO EMOTIVO TRA COMPAGNI
+            const aliveAfter = nextList.filter(h => h && h.status === "alive");
+            if (aliveAfter.length >= 2) {
+                const radiant = aliveAfter.find(h => getHeroPersonality(h).id === "illuminato" || (h.mentalState && (h.mentalState.id === "gasato" || h.mentalState.id === "ispirato")));
+                const gloomy = aliveAfter.find(h => (getHeroPersonality(h).id === "tormentato" || getHeroPersonality(h).id === "cinico") && (h.guideTrust !== undefined ? h.guideTrust : 50) <= 30);
+
+                if (radiant) {
+                    const target = aliveAfter.find(h => h.id !== radiant.id && (!h.mentalState || h.mentalState.id === "scosso" || h.mentalState.id === "cupo"));
+                    if (target) {
+                        nextList = nextList.map(h => h.id === target.id ? setHeroMentalState(h, "ispirato") : h);
+                        reportItems.push({
+                            heroName: radiant.name + " ➔ " + target.name,
+                            icon: "✨",
+                            text: `Contagio Emotivo! L'entusiasmo di ${radiant.name} tira su il morale di ${target.name}.`,
+                            effect: `${target.name} diventa ✨ Ispirato (+1 tiri)`
+                        });
+                    }
+                } else if (gloomy) {
+                    const target = aliveAfter.find(h => h.id !== gloomy.id && (!h.mentalState || h.mentalState.rollMod >= 0));
+                    if (target) {
+                        nextList = nextList.map(h => h.id === target.id ? setHeroMentalState(h, "cupo") : h);
+                        reportItems.push({
+                            heroName: gloomy.name + " ➔ " + target.name,
+                            icon: "🌧️",
+                            text: `Contagio Emotivo! Il malumore cupo di ${gloomy.name} pesa sul morale di ${target.name}.`,
+                            effect: `${target.name} diventa 🌧️ Cupo (-1 tiri)`
+                        });
+                    }
+                }
+            }
+
+            if (reportItems.length > 0) {
+                savePartyState(nextList);
+                setFreeTimeReport({ place: placeLabel || "Città / Bivacco", items: reportItems });
+            }
+            return nextList;
+        };
+
+        // 6. TESTAMENTO DEL CADUTO & CIMELIO (SOLO SU MORTE DEFINITIVA status === "dead")
+        const triggerFallenTestament = (deadHero, partyList) => {
+            if (!deadHero || deadHero.testamentWritten) return { deadHero: deadHero, partyList: partyList };
+            const trust = deadHero.guideTrust !== undefined ? deadHero.guideTrust : 50;
+            const gName = getHeroGuideName(deadHero) || "Guida";
+            const letter = trust >= 65
+                ? `«${gName}, se stai leggendo queste righe significa che il mio cammino si è fermato qui. Non avere rimpianti: guidarmi è stato il dono più bello di questo Multiverso. Proteggi i miei compagni anche per me.»`
+                : (trust <= 30
+                    ? `«${gName}, alla fine i tuoi ordini mi hanno presentato il conto. Spero almeno che la mia caduta serva a farti ascoltare di più chi resta vivo.»`
+                    : `«${gName}, abbiamo combattuto bene finché abbiamo potuto. Tieni il mio cimelio: ricordati il mio nome quando arriverete alla meta.»`);
+
+            const heirloomName = "🏅 Cimelio di " + deadHero.name;
+            let deadUpdated = Object.assign({}, deadHero, { testamentWritten: true });
+            deadUpdated = appendHeroDiaryEntry(deadUpdated, "testament", "[ULTIMA LETTERA] " + letter);
+
+            const nextParty = (partyList || []).map(h => {
+                if (!h || h.id === deadHero.id) return deadUpdated;
+                if (h.status === "dead") return h;
+                const bs = Object.assign({}, h.baseStats || { str: 10, agi: 10, mag: 10, con: 18 });
+                bs.con += 2;
+                const prevHeirlooms = Array.isArray(h.heirlooms) ? h.heirlooms.slice() : [];
+                prevHeirlooms.push({ fromName: deadHero.name, label: heirloomName, letter: letter });
+                return Object.assign({}, h, { baseStats: bs, heirlooms: prevHeirlooms });
+            });
+
+            setTestamentPopup({ heroName: deadHero.name, icon: getHeroPersonality(deadHero).icon, letter: letter, heirloomName: heirloomName });
+            return { deadHero: deadUpdated, partyList: nextParty };
         };
 
         // ============================================================================
@@ -12564,6 +12915,25 @@
                         const dr = evaluateHeroDreams(movedH, updatedPartyList);
                         movedH = dr.hero;
                         if (dr.msg) setEventBanner(prev => (prev ? prev + dr.msg : dr.msg.trim()));
+                    }
+                    if (movedH.freeTimeCooldown > 0) movedH.freeTimeCooldown = movedH.freeTimeCooldown - 1;
+                    if (movedH.mentalState) {
+                        const leftM = (movedH.mentalState.nodesLeft || 1) - 1;
+                        movedH.mentalState = leftM > 0 ? Object.assign({}, movedH.mentalState, { nodesLeft: leftM }) : null;
+                    }
+                    if (movedH.activeImpulse) {
+                        const leftI = (movedH.activeImpulse.nodesLeft || 1) - 1;
+                        if (leftI > 0) {
+                            movedH.activeImpulse = Object.assign({}, movedH.activeImpulse, { nodesLeft: leftI });
+                        } else {
+                            movedH.activeImpulse = null;
+                            movedH.guideTrust = Math.max(0, (movedH.guideTrust !== undefined ? movedH.guideTrust : 50) - 3);
+                        }
+                    } else if (Math.random() < 0.25 && typeof assignRandomImpulse === "function") {
+                        movedH = assignRandomImpulse(movedH);
+                    }
+                    if (typeof checkBackstoryUnlocks === "function") {
+                        movedH = checkBackstoryUnlocks(movedH).hero;
                     }
                     return movedH;
                 });
@@ -16827,6 +17197,7 @@
             setBachecaReturnActive(false);
             setShowCityHubModal(true);
             if (typeof maybeTriggerSurpriseGift === "function") maybeTriggerSurpriseGift(party);
+            if (typeof triggerFreeTimeActivities === "function") triggerFreeTimeActivities(party, "Città");
             if (getHeroGuideName(character) && Math.random() < 0.35) {
                 setTimeout(() => openGuideConversation("city", character), 450);
             }
@@ -18982,10 +19353,37 @@
             });
 
             savePartyState(nextParty);
-            if (!fellUnconscious && newHP > 0 && newHP <= Math.round(targetStats.maxHP * 0.25) && nextParty.length > 1) {
-                const worriedAlly = nextParty.find(h => h && h.id !== chosenTarget.id && h.status === "alive" && h.currentHP > 0);
-                if (worriedAlly && typeof triggerBattleReaction === "function") {
-                    triggerBattleReaction(worriedAlly, "ally_low_hp", chosenTarget.name);
+           if (fellUnconscious && nextParty.length > 1) {
+                let rivalsaTriggered = false;
+                const withRivalsa = nextParty.map(h => {
+                    if (!h || h.id === chosenTarget.id || h.status !== "alive") return h;
+                    const pts = (typeof getPairBondPoints === "function") ? getPairBondPoints(chosenTarget, h) : 0;
+                    const tier = (typeof getBondTierInfo === "function") ? getBondTierInfo(pts).level : 0;
+                    const chem = (typeof getPairChemistry === "function") ? getPairChemistry(chosenTarget, h) : { type: "neutral" };
+                    // SOLO compagni con legame neutro/base (tier < 3) e NON rivali -> non tocca l'Ira del Legame Alto!
+                    if (tier < 3 && chem.type !== "rivalry") {
+                        if (!rivalsaTriggered && typeof triggerBattleReaction === "function") {
+                            rivalsaTriggered = true;
+                            triggerBattleReaction(h, "ally_low_hp", chosenTarget.name);
+                        }
+                        return Object.assign({}, h, { rivalsaTurns: 2 });
+                    }
+                    return h;
+                });
+                if (rivalsaTriggered) {
+                    savePartyState(withRivalsa);
+                    specialBossNotes.push(`⚡ SCATTO DI RIVALSA! I compagni si compattano per vendicare ${chosenTarget.name} (+2 Danni per 2 turni)!`);
+                }
+            } else if (!fellUnconscious && newHP > 0 && newHP <= Math.round(targetStats.maxHP * 0.25)) {
+                if (newHP <= Math.round(targetStats.maxHP * 0.15) && typeof setHeroMentalState === "function") {
+                    const shakenParty = nextParty.map(h => h.id === chosenTarget.id ? setHeroMentalState(h, "scosso") : h);
+                    savePartyState(shakenParty);
+                }
+                if (nextParty.length > 1) {
+                    const worriedAlly = nextParty.find(h => h && h.id !== chosenTarget.id && h.status === "alive" && h.currentHP > 0);
+                    if (worriedAlly && typeof triggerBattleReaction === "function") {
+                        triggerBattleReaction(worriedAlly, "ally_low_hp", chosenTarget.name);
+                    }
                 }
             }
             if (typeof triggerMonsterAttackVfx === "function") {
@@ -19128,6 +19526,18 @@
                     const ascEvo = (typeof checkAndEvolvePersonality === "function") ? checkAndEvolvePersonality(updatedH, "ascend") : { hero: updatedH, evolvedMsg: "" };
                     updatedH = ascEvo.hero;
                     if (ascEvo.evolvedMsg) rogueliteRecoveryBanner += ascEvo.evolvedMsg;
+                    if (combatState.isBoss && typeof setHeroMentalState === "function") {
+                        updatedH = setHeroMentalState(updatedH, "gasato");
+                    }
+                    if (character && updatedH.id === character.id && typeof fulfillHeroImpulse === "function") {
+                        const impFin = fulfillHeroImpulse(updatedH, "finishing_blow");
+                        updatedH = impFin.hero;
+                        if (impFin.msg) rogueliteRecoveryBanner += impFin.msg;
+                    }
+                    if (typeof checkBackstoryUnlocks === "function") {
+                        const bgChk = checkBackstoryUnlocks(updatedH);
+                        updatedH = bgChk.hero;
+                    }
                 }
                 
                 // Sconfitto il mostro custode, spezza qualsiasi trappola (es. Anello dell'Oblio, Ponte Intrappolante, ecc.)!
@@ -19569,7 +19979,7 @@
             return { hit: true, isCrit: isCrit, isFumble: false, dmg: dmg, poisonAdded: poisonAdded, hasCleave: hasCleave, hasProliferate: hasProliferate, text: text };
         };
 
-        // ESECUZIONE ATTACCO (Supporta PEDINE NEMICHE, SCUDO SCOIATTOLO, FENDENTE, PROLIFERARE, DOPPIO ATTACCO e RAPIDITÀ!)
+        // ESECUZIONE ATTACCO (Supporta PEDINE NEMICHE, SCUDO SCOIATTOLO, FENDENTE, PROLIFERARE, DOPPIO ATTACCO, RAPIDITÀ e ANIMA VIVA 4.0!)
         const resolveCombatTurn = (actionStat, d20Value) => {
             if (!combatState || combatState.phase !== "battle") return;
             const stats = getFinalStats(character);
@@ -19582,6 +19992,8 @@
             let newHero = Object.assign({}, character);
             let turnLog = [...combatState.log];
             let dmgMap = Object.assign({}, combatState.damageDealtByHero || {});
+            let rivalTriggeredId = null;
+            let rivalsaUsedThisTurn = false;
 
             // Helper che applica un singolo strike su Boss o Pedina + Fendente + Proliferare + Scudo Scoiattolo
             const applyStrikeToBoard = (rawRoll, isSecond) => {
@@ -19592,14 +20004,49 @@
                 }
                 const targetHP = targetTok ? targetTok.currentHP : newMonsterHP;
                 const outcome = calculateSingleStrikeOutcome(newHero, actionStat, rawRoll, targetHP, isSecond, targetTok);
+
+                // ANIMA VIVA 4.0: STATO MENTALE, SFIDA D'ORGOGLIO & SCATTO DI RIVALSA
+                let animaLogMsg = "";
+                if (outcome.hit) {
+                    const mentalBonus4 = (typeof getMentalStateMod === "function") ? getMentalStateMod(newHero) : 0;
+                    const rivalBonus4 = newHero.prideChallengeBonus || 0;
+                    const rivalsaBonus4 = (newHero.rivalsaTurns || 0) > 0 ? 2 : 0;
+                    const totalAnimaMod = mentalBonus4 + rivalBonus4 + rivalsaBonus4;
+                    if (totalAnimaMod !== 0) {
+                        outcome.dmg = Math.max(1, (outcome.dmg || 0) + totalAnimaMod);
+                        const reason4 = rivalBonus4 > 0
+                            ? "Sfida d'Orgoglio"
+                            : (rivalsaBonus4 > 0 ? "Scatto di Rivalsa" : (newHero.mentalState ? newHero.mentalState.label : "Stato Mentale"));
+                        animaLogMsg = totalAnimaMod > 0
+                            ? `🔥 Anima Viva: +${totalAnimaMod} Danni bonus (${reason4})!`
+                            : `😰 Anima Viva: ${totalAnimaMod} Danni (${reason4})!`;
+                    }
+                    if (rivalBonus4 > 0) newHero.prideChallengeBonus = 0;
+                    if (rivalsaBonus4 > 0) rivalsaUsedThisTurn = true;
+                }
+
                 if (typeof triggerHeroAttackVfx === "function") {
-                triggerHeroAttackVfx(actionStat, newHero, outcome.dmg, outcome.isCrit, outcome.hit);
+                    triggerHeroAttackVfx(actionStat, newHero, outcome.dmg, outcome.isCrit, outcome.hit);
                 }
                 turnLog.unshift(outcome.text);
+                if (animaLogMsg) turnLog.unshift(animaLogMsg);
 
                 if (outcome.isCrit) {
                     triggerEpicImpact("crit_gold");
                     if (typeof triggerBattleReaction === "function") triggerBattleReaction(newHero, "crit");
+                    newHero.critStreak = (newHero.critStreak || 0) + 1;
+                    if (newHero.critStreak >= 2 && typeof setHeroMentalState === "function") {
+                        newHero = setHeroMentalState(newHero, "gasato");
+                        newHero.critStreak = 0;
+                        turnLog.unshift(`🔥 **${newHero.name}** entra in stato **Gasato** (+1 ai tiri per 2 nodi)!`);
+                    }
+                    if (party.length > 1 && typeof getPairChemistry === "function") {
+                        const rivalAlly = party.find(p => p && p.id !== newHero.id && p.status === "alive" && getPairChemistry(newHero, p).type === "rivalry");
+                        if (rivalAlly) {
+                            rivalTriggeredId = rivalAlly.id;
+                            turnLog.unshift(`⚡ SFIDA D'ORGOGLIO! **${rivalAlly.name}** non vuole essere da meno di **${newHero.name}** (+2 Danni al prossimo attacco)!`);
+                        }
+                    }
                     if (!combatState.worldEnchantment) {
                         const weRes = maybeTriggerRandomWorldEnchantment(combatState, "20 Naturale Critico");
                         if (weRes.enchanted) {
@@ -19748,12 +20195,17 @@
                 if (giantGrowthActive) setGiantGrowthActive(false);
 
                 if (newMonsterHP <= 0) {
+                    if (rivalsaUsedThisTurn && (newHero.rivalsaTurns || 0) > 0) newHero.rivalsaTurns = newHero.rivalsaTurns - 1;
                     setPendingCombatAction(null);
                     finishCombatVictory(newHero, dmgMap, turnLog[0]);
                     return;
                 }
 
-                const updatedPartyMid = (party.length > 0 ? party : [newHero]).map(p => p.id === newHero.id ? newHero : p);
+                const updatedPartyMid = (party.length > 0 ? party : [newHero]).map(p => {
+                    if (p.id === newHero.id) return newHero;
+                    if (rivalTriggeredId && p.id === rivalTriggeredId) return Object.assign({}, p, { prideChallengeBonus: 2 });
+                    return p;
+                });
                 savePartyState(updatedPartyMid);
 
                 setCombatState(Object.assign({}, combatState, {
@@ -19779,6 +20231,10 @@
                 applyStrikeToBoard(secondD20, true);
             }
 
+            if (rivalsaUsedThisTurn && (newHero.rivalsaTurns || 0) > 0) {
+                newHero.rivalsaTurns = newHero.rivalsaTurns - 1;
+            }
+
             setPendingCombatAction(null);
 
             if (newMonsterHP <= 0) {
@@ -19786,7 +20242,11 @@
                 return;
             }
 
-            const updatedPartyList = (party.length > 0 ? party : [newHero]).map(p => p.id === newHero.id ? newHero : p);
+            const updatedPartyList = (party.length > 0 ? party : [newHero]).map(p => {
+                if (p.id === newHero.id) return newHero;
+                if (rivalTriggeredId && p.id === rivalTriggeredId) return Object.assign({}, p, { prideChallengeBonus: 2 });
+                return p;
+            });
             savePartyState(updatedPartyList);
 
             const newActedList = [...(combatState.actedThisRound || []), newHero.id];
@@ -19835,7 +20295,7 @@
 
             advanceToNextTurn(nextCombatState, updatedPartyList);
         };
-      
+
         const executeRollCalculation = (choice, d20Value) => {
             if (character.status !== "alive" || character.currentHP <= 0) {
                 return alert(`${character.name} è a 0 PV! Seleziona un compagno cosciente nella barra in alto.`);
@@ -24855,6 +25315,33 @@
                                         );
                                     })()}
 
+                                    {party.length > 1 && (
+                                        <div className="bg-slate-900/80 border border-purple-500/50 rounded-xl p-2.5 space-y-1.5">
+                                            <p className="text-[10px] font-black uppercase text-purple-300">
+                                                ⚡ Chimica di Squadra di {character.name}
+                                            </p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {party.filter(al => al && al.id !== character.id && al.status !== "dead").map(al => {
+                                                    const ch = getPairChemistry(character, al);
+                                                    return (
+                                                        <span
+                                                            key={al.id}
+                                                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                                                                ch.type === "rivalry"
+                                                                    ? "bg-amber-950/90 border-amber-400 text-amber-200"
+                                                                    : (ch.type === "affinity"
+                                                                        ? "bg-emerald-950/90 border-emerald-400 text-emerald-200"
+                                                                        : "bg-gray-800 border-gray-600 text-gray-300")
+                                                            }`}
+                                                        >
+                                                            {ch.icon} {al.name}: <b>{ch.label}</b>
+                                                        </span>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {character.mount && mBond && (
                                         <div className="bg-black/60 border border-emerald-400/60 rounded-xl p-3 space-y-1">
                                             <p className="text-xs font-black text-emerald-300">
@@ -24913,6 +25400,39 @@
                                 </div>
                                 <button onClick={() => setShowDiaryModal(false)} className="bg-red-900 text-white font-black text-xs px-3 py-1 rounded-lg">✕</button>
                             </div>
+                            {/* PASSATO SEGRETO A 3 CAPITOLI (35% / 65% / 90% FIDUCIA) */}
+                            {(() => {
+                                const bg = getHeroBackstory(character);
+                                const unl = Array.isArray(character.unlockedBackstoryChapters) ? character.unlockedBackstoryChapters : [];
+                                return (
+                                    <div className="bg-indigo-950/60 border border-cyan-500/60 rounded-xl p-3 space-y-1.5">
+                                        <p className="text-[10px] font-black uppercase text-cyan-300">
+                                            📜 Passato Segreto: {bg.title} ({unl.length}/3 sbloccati)
+                                        </p>
+                                        {bg.chapters.map((ch, idx) => {
+                                            const isOpen = unl.indexOf(idx + 1) !== -1;
+                                            return (
+                                                <p key={idx} className={`text-[11px] rounded-lg px-2 py-1 ${isOpen ? "bg-black/50 text-cyan-50 italic" : "bg-black/30 text-gray-500"}`}>
+                                                    <b>Cap. {idx + 1} ({ch.trust}% Fiducia):</b> {isOpen ? `«${ch.text}»` : "🔒 Guadagna più Fiducia per scoprire questo segreto..."}
+                                                </p>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
+
+                            {/* CIMELI DEI COMPAGNI CADUTI */}
+                            {Array.isArray(character.heirlooms) && character.heirlooms.length > 0 && (
+                                <div className="bg-red-950/40 border border-amber-600/60 rounded-xl p-2.5 space-y-1">
+                                    <p className="text-[10px] font-black uppercase text-amber-300">🕯️ Cimeli dei Caduti</p>
+                                    {character.heirlooms.map((hr, i) => (
+                                        <p key={i} className="text-[11px] text-amber-100 italic">
+                                            <b>{hr.label}:</b> {hr.letter}
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
+                            
                             {(!character.diary || character.diary.length === 0) ? (
                                 <p className="text-xs text-gray-400 italic text-center py-6">
                                     Le pagine sono ancora bianche. Sconfiggi un Boss, realizza un Sogno, vivi un sacrificio o un'evoluzione per leggere i pensieri segreti di {character.name}!
@@ -27571,6 +28091,93 @@
                             </p>
                             <p className="font-black text-sm sm:text-base text-white">{lastRollInfo.note}</p>
                         </div>
+                    )}
+
+                    {/* BADGE STATO MENTALE & IMPULSO ATTIVO DELL'EROE */}
+                    {character && (character.mentalState || character.activeImpulse) && (
+                        <div className="flex flex-wrap gap-1.5 items-center">
+                            {character.mentalState && (
+                                <span
+                                    title={character.mentalState.desc}
+                                    className={`text-[10px] font-black px-2.5 py-1 rounded-full border ${
+                                        character.mentalState.rollMod > 0
+                                            ? "bg-emerald-950/90 border-emerald-400 text-emerald-200"
+                                            : (character.mentalState.rollMod < 0
+                                                ? "bg-red-950/90 border-red-400 text-red-200"
+                                                : "bg-amber-950/90 border-amber-400 text-amber-200")
+                                    }`}
+                                >
+                                    {character.mentalState.icon} {character.mentalState.label} ({character.mentalState.nodesLeft} nodi)
+                                </span>
+                            )}
+                            {character.activeImpulse && (
+                                <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-indigo-950/90 border border-cyan-400/80 text-cyan-100">
+                                    💭 {character.activeImpulse.icon} {character.activeImpulse.title}: {character.activeImpulse.desc}
+                                </span>
+                            )}
+                        </div>
+                    )}
+
+                    {/* RESOCONTO TEMPO LIBERO IN CITTÀ / BIVACCO + CONTAGIO EMOTIVO */}
+                    {freeTimeReport && (
+                        <div className="bg-gradient-to-r from-amber-950/95 via-slate-950 to-amber-950/90 border-2 border-amber-400 rounded-2xl p-3 shadow-xl space-y-1.5 animate-fade">
+                            <div className="flex justify-between items-center border-b border-amber-500/40 pb-1">
+                                <span className="text-[10px] font-black uppercase text-amber-300 tracking-wider">
+                                    🏮 Vita Propria a {freeTimeReport.place}
+                                </span>
+                                <button onClick={() => setFreeTimeReport(null)} className="text-[10px] font-black text-gray-300 hover:text-white px-1.5">✕</button>
+                            </div>
+                            {freeTimeReport.items.map((it, idx) => (
+                                <div key={idx} className="text-xs text-amber-50 flex flex-wrap justify-between gap-1 bg-black/40 rounded-lg px-2 py-1">
+                                    <span><b>{it.icon} {it.heroName}:</b> {it.text}</span>
+                                    <span className="text-[10px] font-black text-emerald-300">{it.effect}</span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* POPUP SBLOCCO CAPITOLO PASSATO SEGRETO */}
+                    {backstoryUnlockPopup && ReactDOM.createPortal(
+                        <div onClick={() => setBackstoryUnlockPopup(null)} className="fixed inset-0 w-screen h-[100dvh] z-[10047] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
+                            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-gradient-to-b from-indigo-950 via-slate-950 to-black border-4 border-cyan-400 rounded-2xl p-5 text-center text-white space-y-3 shadow-[0_0_50px_rgba(34,211,238,0.6)]">
+                                <div className="text-4xl">{backstoryUnlockPopup.icon} 📜</div>
+                                <p className="text-[10px] font-black uppercase tracking-widest text-cyan-300">
+                                    Passato Segreto Sbloccato — Capitolo {backstoryUnlockPopup.chapterNum}/3
+                                </p>
+                                <h3 className="font-rpg-title text-lg font-black text-amber-300">
+                                    {backstoryUnlockPopup.heroName}: {backstoryUnlockPopup.title}
+                                </h3>
+                                <p className="text-xs italic text-cyan-50 leading-relaxed bg-black/50 border border-cyan-700/50 rounded-xl p-3">
+                                    «{backstoryUnlockPopup.text}»
+                                </p>
+                                <button onClick={() => setBackstoryUnlockPopup(null)} className="w-full bg-cyan-500 hover:bg-cyan-400 text-black font-black py-2 rounded-xl text-xs uppercase shadow">
+                                    📖 Salvato nel Diario Segreto
+                                </button>
+                            </div>
+                        </div>,
+                        document.body
+                    )}
+
+                    {/* POPUP TESTAMENTO DEL CADUTO & CIMELIO */}
+                    {testamentPopup && ReactDOM.createPortal(
+                        <div onClick={() => setTestamentPopup(null)} className="fixed inset-0 w-screen h-[100dvh] z-[10048] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 animate-fade">
+                            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md bg-gradient-to-b from-red-950 via-slate-950 to-black border-4 border-amber-500 rounded-2xl p-5 text-center text-white space-y-3 shadow-2xl">
+                                <div className="text-4xl">🕯️ {testamentPopup.icon}</div>
+                                <h3 className="font-rpg-title text-lg font-black text-amber-300 uppercase">
+                                    Ultime Parole di {testamentPopup.heroName}
+                                </h3>
+                                <p className="text-xs italic text-amber-100 leading-relaxed bg-black/60 border border-amber-800/60 rounded-xl p-3">
+                                    {testamentPopup.letter}
+                                </p>
+                                <div className="bg-amber-950/80 border border-amber-400 rounded-xl py-2 px-3 text-xs font-black text-amber-200">
+                                    {testamentPopup.heirloomName} consegnato ai sopravvissuti (+2 COS permanenti)
+                                </div>
+                                <button onClick={() => setTestamentPopup(null)} className="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-2 rounded-xl text-xs uppercase">
+                                    🕯️ Onora la sua Memoria
+                                </button>
+                            </div>
+                        </div>,
+                        document.body
                     )}
 
                     {livePartyBanter && !combatState && (
