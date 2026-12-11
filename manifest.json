@@ -2,7 +2,7 @@
   "id": "/",
   "name": "MTG For Fun",
   "short_name": "MTGff",
-  "description": "L'app definitiva per le tue partite Commander",
+  "description": "L'app definitiva per le tue partite di Magic",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
