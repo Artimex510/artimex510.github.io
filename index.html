@@ -30308,9 +30308,18 @@
       };
 
       const handleManualExport = () => {
+        const rpgData = {};
+        for (let i = 0; i < localStorage.length; i++) {
+           const key = localStorage.key(i);
+           if (key && (key.indexOf('rpg_') === 0 || key.indexOf('mtg_rpg') === 0)) {
+              rpgData[key] = localStorage.getItem(key);
+           }
+        }
+
         const dataToExport = {
            decks: JSON.parse(localStorage.getItem('mtg_decks') || '[]'),
-           proxies: JSON.parse(localStorage.getItem('mtg_proxies') || '[]')
+           proxies: JSON.parse(localStorage.getItem('mtg_proxies') || '[]'),
+           rpgData: rpgData
         };
         const dataStr = JSON.stringify(dataToExport);
         const blob = new Blob([dataStr], { type: "application/json" });
@@ -30327,7 +30336,7 @@
       const handleManualImport = (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (!confirm("ATTENZIONE: Importando questo file sovrascriverai i mazzi e le proxy attualmente salvati su questo dispositivo. Sei sicuro?")) {
+        if (!confirm("ATTENZIONE: Importando questo file sovrascriverai mazzi, proxy e salvataggi del GDR attualmente presenti su questo dispositivo. Sei sicuro?")) {
            e.target.value = null; return;
         }
         
@@ -30343,10 +30352,30 @@
                  localStorage.setItem('mtg_proxies', JSON.stringify(importedData.proxies));
                  window.dispatchEvent(new Event("cloud_proxies_update"));
               }
-              alert("Dati ripristinati con successo dal file locale!");
+              if (importedData.rpgData && typeof importedData.rpgData === 'object') {
+                 const importedRpgKeys = Object.keys(importedData.rpgData);
+                 if (importedRpgKeys.length > 0) {
+                    const oldRpgKeys = [];
+                    for (let i = 0; i < localStorage.length; i++) {
+                       const k = localStorage.key(i);
+                       if (k && (k.indexOf('rpg_') === 0 || k.indexOf('mtg_rpg') === 0)) {
+                          oldRpgKeys.push(k);
+                       }
+                    }
+                    oldRpgKeys.forEach(k => localStorage.removeItem(k));
+
+                    importedRpgKeys.forEach(k => {
+                       if ((k.indexOf('rpg_') === 0 || k.indexOf('mtg_rpg') === 0) && importedData.rpgData[k] !== null && importedData.rpgData[k] !== undefined) {
+                          localStorage.setItem(k, importedData.rpgData[k]);
+                       }
+                    });
+                 }
+              }
+              alert("Dati ripristinati con successo dal file locale (Mazzi, Proxy e GDR)!");
            } catch (err) {
               alert("Errore nella lettura del file. Assicurati che sia un file di backup valido generato da questa app.");
            }
+           e.target.value = null;
         };
         reader.readAsText(file);
       };
